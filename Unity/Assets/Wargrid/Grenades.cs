@@ -4,7 +4,6 @@ using UnityEngine;
 namespace Wargrid {
 public partial class Match {
     public static readonly string[] Types={"FUMAÇA","MOLOTOV","FLASH","FRAG"};
-    static readonly string[] shades={"849698","EB6F20","DCEFFA","496441"};
     int selected;
     int[] stock;
     float nextThrow;
@@ -32,10 +31,12 @@ public partial class Match {
     }
     float smokePoseAt=-1f;
     bool pendingSmoke;
+    int queuedThrowable;
     void RequestThrow(){
-        if(pendingSmoke)return;
-        if(selected!=0||!heroVisual){Throw();return;}
-        if(stock[0]<=0||clock<nextThrow||!hero.Alive)return;
+        if(pendingSmoke||stock[selected]<=0||clock<nextThrow||!hero.Alive)return;
+        if(!heroVisual){ThrowType(selected);return;}
+        queuedThrowable=selected;
+        heroVisual.PrepareThrowVisual(queuedThrowable);
         smokePoseAt=clock;pendingSmoke=true;
     }
     void UpdateThrowPose(){
@@ -44,14 +45,14 @@ public partial class Match {
         heroVisual.ThrowPose(elapsed);
         if(!pendingSmoke||elapsed<OperatorPresentation.ReleaseTime)return;
         pendingSmoke=false;
-        ThrowType(0);
+        ThrowType(queuedThrowable);
     }
     void Throw()=>ThrowType(selected);
     void ThrowType(int type){
         if(stock[type]<=0||clock<nextThrow||!hero.Alive)return;
         stock[type]--;nextThrow=clock+.9f;
         var g=new Grenade{p=hero.Eye,v=Quaternion.Euler(pitch-12,yaw,0)*Vector3.forward*19,type=type,fuse=1.65f};
-        g.model=type==0&&heroVisual?OperatorPresentation.BuildSmoke(map,round):map.Part(round,g.p,Vector3.one*.21f,shades[type],PrimitiveType.Sphere);
+        g.model=OperatorPresentation.BuildThrowable(map,round,type);
         g.model.position=g.p;
         effects.Add(g);
     }

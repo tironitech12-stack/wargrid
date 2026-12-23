@@ -12,6 +12,7 @@ public partial class Match:MonoBehaviour {
     Morro map; Streets streets; Transform round,core;
     Camera cam; Operator hero;
     [SerializeField] GameObject heroVisualPrefab;
+    [SerializeField] AudioClip walkFootstep,runFootstep;
     OperatorPresentation heroVisual;
     readonly List<OperatorPresentation> operatorVisuals=new();
     AudioClip report; AudioSource[] voices=new AudioSource[10];int voice;
@@ -67,10 +68,11 @@ public partial class Match:MonoBehaviour {
         effects.Clear();actors.Clear();fingers.Clear();rules=new CoreRules();
         clock=yaw=marker=nextThrow=recoil=toastUntil=0;pitch=4;selected=0;stock=new[]{2,1,2,1};
         heroVisual=null;smokePoseAt=-1f;pendingSmoke=false;
-        operatorVisuals.Clear();
+        operatorVisuals.Clear();shotHeads.Clear();lastShotDamage=0;lastHeadshot=false;
         for(int i=0;i<=bots;i++){
             var p=new GameObject(i==0?"Você":"BOT "+i).AddComponent<Operator>();
             p.transform.SetParent(round);p.Setup(map,i,i%2,Morro.Spawn(i%2,i/2));actors.Add(p);
+            p.SetFootstepClips(walkFootstep,runFootstep);
             OperatorPresentation presentation=null;
             if(heroVisualPrefab){
                 var visual=Instantiate(heroVisualPrefab,p.transform);
@@ -78,6 +80,7 @@ public partial class Match:MonoBehaviour {
                 if(!presentation.Setup(p,map,heroVisual)){visual.SetActive(false);Destroy(visual);presentation=null;}
             }
             operatorVisuals.Add(presentation);
+            shotHeads.Add(presentation?presentation.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head):null);
             if(i==0)heroVisual=presentation;
         }
         hero=actors[0];
@@ -103,15 +106,140 @@ public partial class Match:MonoBehaviour {
         if(!hero.Alive){rules.ended=true;Toast("ELIMINADO");}
         if(rules.ended)Unlock(true);
     }
+    int lastShotDamage;
+    bool lastHeadshot;
+    const float ShotRange=110f;
+
     void Damage(Operator p,int amount,Operator by){
         if(!p.Alive||(p.team==by.team&&p!=by))return;
         p.hp=Mathf.Max(0,p.hp-amount);p.hurt=clock+.28f;
-        if(by==hero&&p!=hero)marker=clock+.14f;
+        if(by==hero&&p!=hero){marker=clock+.14f;lastShotDamage=0;lastHeadshot=false;}
         if(p.Alive)return;
         if(p!=by)by.kills++;
         rules.Drop(p.id,Flat(p.Pos));p.gameObject.SetActive(false);
         if(by==hero&&p!=hero)Toast("BOT "+p.id+" ELIMINADO");
     }
+
+    readonly List<Transform> shotHeads=new();
+    readonly RaycastHit[] shotBodies=new RaycastHit[32];
+    struct ShotHit {
+        public Operator actor;
+        public Vector3 point,normal;
+        public bool hit,head;
+    }
+
+    ShotHit TraceShot(Operator shooter,Vector3 origin,Vector3 dir){
+        var result=new ShotHit{point=origin+dir*ShotRange};
+        float wall=ShotRange,nearest=ShotRange;
+        if(Physics.Raycast(origin,dir,out var obstacle,ShotRange,Morro.Mask,QueryTriggerInteraction.Ignore)){
+            wall=nearest=obstacle.distance;
+            result=new ShotHit{point=obstacle.point,normal=obstacle.normal,hit=true};
+        }
+        int count=Physics.RaycastNonAlloc(origin,dir,shotBodies,wall,1<<Morro.Body,QueryTriggerInteraction.Ignore);
+        for(int i=0;i<count;i++){
+            var body=shotBodies[i];
+            if(body.distance>=nearest)continue;
+            var victim=body.collider.GetComponent<Operator>();
+            if(victim&&victim!=shooter&&victim.Alive){
+                nearest=body.distance;
+                result=new ShotHit{actor=victim,point=body.point,normal=body.normal,hit=true};
+            }
+        }
+        var bodyActor=result.actor;
+        foreach(var target in actors){
+            if(target==shooter||!target.Alive)continue;
+            var bone=target.id<shotHeads.Count?shotHeads[target.id]:null;
+            var center=bone?bone.position+Vector3.up*.085f:target.Eye;
+            float radius=.145f;
+            var toHead=center-origin;
+            float mid=Vector3.Dot(toHead,dir);
+            float discriminant=radius*radius-(toHead-dir*mid).sqrMagnitude;
+            if(discriminant<=0f)continue;
+            float distance=mid-Mathf.Sqrt(discriminant);
+            if(distance<0f||distance>=wall)continue;
+            if(distance>=nearest&&(result.head||target!=bodyActor||distance-nearest>.42f))continue;
+            var point=origin+dir*distance;
+            nearest=distance;
+            result=new ShotHit{actor=target,point=point,normal=(point-center).normalized,hit=true,head=true};
+        }
+        return result;
+    }
+
+    ParticleSystem bloodSpray;
+    Material bloodMaterial;
+    Texture2D bloodTexture;
+    readonly System.Random bloodRandom=new();
+
+    ParticleSystem CreateBloodSpray(){
+        if(!bloodMaterial){
+            const int size=64;
+            bloodTexture=new Texture2D(size,size,TextureFormat.RGBA32,false){name="Máscara do spray",wrapMode=TextureWrapMode.Clamp};
+            var pixels=new Color32[size*size];
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+                var uv=new Vector2((x+.5f)/size,(y+.5f)/size);
+                float radius=((uv-new Vector2(.5f,.5f))*2).magnitude;
+                float noise=Mathf.PerlinNoise(x*.17f+19,y*.17f+7);
+                float edge=Mathf.Clamp01((1-radius)*2.1f);
+                float alpha=Mathf.SmoothStep(0,1,edge)*Mathf.Lerp(.34f,1f,noise);
+                pixels[y*size+x]=new Color32(255,255,255,(byte)(alpha*255));
+            }
+            bloodTexture.SetPixels32(pixels);bloodTexture.Apply(false,true);
+            bloodMaterial=new Material(Shader.Find("Sprites/Default")){name="Spray vermelho",mainTexture=bloodTexture};
+        }
+        var spray=new GameObject("Spray vermelho de impacto").AddComponent<ParticleSystem>();
+        spray.transform.SetParent(round,false);
+        spray.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main=spray.main;
+        main.playOnAwake=false;main.loop=true;main.startSpeed=0;
+        main.simulationSpace=ParticleSystemSimulationSpace.World;
+        main.cullingMode=ParticleSystemCullingMode.AlwaysSimulate;
+        main.maxParticles=1024;main.gravityModifier=.34f;
+        var emission=spray.emission;emission.enabled=false;
+        var shape=spray.shape;shape.enabled=false;
+        var fade=spray.colorOverLifetime;fade.enabled=true;
+        var gradient=new Gradient();
+        gradient.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+            new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(.74f,.24f),new GradientAlphaKey(0,1)});
+        fade.color=new ParticleSystem.MinMaxGradient(gradient);
+        var growth=spray.sizeOverLifetime;growth.enabled=true;
+        growth.size=new ParticleSystem.MinMaxCurve(1.65f,AnimationCurve.Linear(0,.6f,1,1));
+        var renderer=spray.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial=bloodMaterial;renderer.renderMode=ParticleSystemRenderMode.Billboard;
+        renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
+        spray.Play();
+        return spray;
+    }
+
+    void ShowBloodSpray(ShotHit hit,Vector3 shotDirection){
+        if(!bloodSpray||bloodSpray.transform.parent!=round)bloodSpray=CreateBloodSpray();
+        var outward=hit.normal.sqrMagnitude>.01f?hit.normal:-shotDirection;
+        var basis=Quaternion.LookRotation(outward);
+        float Sample(float min,float max)=>Mathf.Lerp(min,max,(float)bloodRandom.NextDouble());
+        int mistCount=hit.head?13:10;
+        for(int i=0;i<mistCount+10;i++){
+            bool mist=i<mistCount;
+            float angle=Sample(0,2*Mathf.PI),spread=Sample(.06f,.88f);
+            var direction=basis*new Vector3(Mathf.Cos(angle)*spread,Mathf.Sin(angle)*spread,1).normalized;
+            var particle=new ParticleSystem.EmitParams{
+                position=hit.point+outward*.045f,
+                velocity=direction*(mist?Sample(.5f,1.6f):Sample(1.8f,4.3f))+Vector3.up*.24f,
+                startLifetime=mist?Sample(.23f,.42f):Sample(.12f,.26f),
+                startSize=mist?Sample(.19f,.41f):Sample(.035f,.095f),
+                rotation=angle*Mathf.Rad2Deg,
+                startColor=Color.Lerp(new Color(.42f,.018f,.028f,mist?.68f:.95f),new Color(.84f,.047f,.055f,mist?.49f:.9f),Sample(0,1))
+            };
+            bloodSpray.Emit(particle,1);
+        }
+    }
+
+    void ShowShotImpact(ShotHit hit){
+        var mark=map.Part(round,hit.point+hit.normal*.009f,new Vector3(.077f,.077f,.016f),"282622",PrimitiveType.Sphere);
+        mark.name="Impacto de disparo";
+        mark.rotation=Quaternion.LookRotation(hit.normal);
+        mark.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
+        Destroy(mark.gameObject,3f);
+    }
+
     void Fire(Operator p,Vector3 dir,float error){
         var g=p.Gun;
         if(g.loaded==0){g.Reload(clock);return;}
@@ -119,10 +247,15 @@ public partial class Match:MonoBehaviour {
         Sound(p.Eye,1+p.slot*.1f);
         if(p==hero)recoil=Mathf.Min(6,recoil+(ads?.58f:1.05f));if(p.id>=0&&p.id<operatorVisuals.Count&&operatorVisuals[p.id])operatorVisuals[p.id].Fire();
         dir=(dir+Random.insideUnitSphere*error).normalized;
-        if(Physics.Raycast(p.Eye,dir,out var hit,110,Morro.Mask|(1<<Morro.Body))){
-            var victim=hit.collider.GetComponent<Operator>();
-            if(victim&&victim!=p)Damage(victim,hit.point.y>victim.Eye.y-.12f?Mathf.RoundToInt(g.damage*1.45f):g.damage,p);
-        }
+        var hit=TraceShot(p,p.Eye,dir);
+        if(!hit.hit)return;
+        if(!hit.actor){if(p==hero)ShowShotImpact(hit);return;}
+        if(hit.actor.team==p.team)return;
+        ShowBloodSpray(hit,dir);
+        int damage=g.DamageFor(hit.head);
+        int dealt=Mathf.Min(hit.actor.hp,damage);
+        Damage(hit.actor,damage,p);
+        if(p==hero){lastShotDamage=dealt;lastHeadshot=hit.head;marker=clock+.36f;}
     }
     static Vector3 Flat(Vector3 v)=>new(v.x,0,v.z);
     Vector3 CorePos=>rules.carrier>=0?actors[rules.carrier].Pos:rules.ground;
@@ -176,6 +309,7 @@ public partial class Match:MonoBehaviour {
             }
             if(enemy!=p.target)p.shootAt=clock+(level==0?.92f:level==1?.49f:.21f);
             p.target=enemy;
+            if(enemy<0&&clock>=p.hurt+1.25f&&p.hp<=Operator.MaxHealth-Operator.KitHealing)p.UseMedicalKit();
             Vector3 dest=Destination(p);
             if(enemy>=0){p.seen=actors[enemy].Pos;p.lastSeen=clock;}
             if(enemy<0&&p.lastSeen>0&&clock-p.lastSeen<2.5f&&rules.carrier!=p.id)dest=p.seen;

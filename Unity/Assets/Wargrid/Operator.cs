@@ -2,7 +2,15 @@ using UnityEngine;
 using System.Collections.Generic;
 namespace Wargrid {
 public class Operator:MonoBehaviour {
-    public int id,team,hp=100,slot,kills,target=-1;
+    public const int MaxHealth=180, KitHealing=55;
+    public int id,team,hp=MaxHealth,slot,kills,target=-1;
+    public int MedicalKits{get;private set;}=2;
+    public int UseMedicalKit(){
+        if(!Alive||hp>=MaxHealth||MedicalKits<=0)return 0;
+        int recovered=Mathf.Min(KitHealing,MaxHealth-hp);
+        hp+=recovered;MedicalKits--;
+        return recovered;
+    }
     public float vertical,think,shootAt,blind,lastSeen,plan,angle,step,hurt,stuck,dropLock;
     public Vector3 goal,heading,old,seen;
     public bool low;
@@ -54,12 +62,52 @@ public class Operator:MonoBehaviour {
         Box(new(.22f,1.55f,.48f),new(.115f,.12f,.18f),"192228");
         old=start;think=number*.007f;
     }
+    AudioSource footstepSource;
+    AudioClip walkStep,runStep;
+    float stridePhase=.72f;
+    bool alternateStep;
+
+    public void SetFootstepClips(AudioClip walking,AudioClip running){
+        if(!walking&&!running)return;
+        walkStep=walking;runStep=running;
+        footstepSource=gameObject.AddComponent<AudioSource>();
+        footstepSource.playOnAwake=false;
+        footstepSource.spatialBlend=1f;
+        footstepSource.dopplerLevel=0f;
+        footstepSource.rolloffMode=AudioRolloffMode.Linear;
+        footstepSource.minDistance=4f;
+        footstepSource.maxDistance=24f;
+        footstepSource.priority=id==0?64:160;
+    }
+
+    void Footstep(Vector3 displacement,float dt,bool grounded){
+        if(!footstepSource||dt<=0f)return;
+        displacement.y=0f;
+        float distance=displacement.magnitude;
+        if(!grounded||distance<.45f*dt){stridePhase=.72f;return;}
+        float speed=distance/dt;
+        bool running=!low&&speed>=5.6f;
+        var clip=running&&runStep?runStep:walkStep;
+        if(!clip){stridePhase=.72f;return;}
+        float stride=running?1.58f:low?.94f:1.48f;
+        stridePhase+=distance/stride;
+        if(stridePhase<1f)return;
+        stridePhase-=1f;
+        alternateStep=!alternateStep;
+        footstepSource.pitch=alternateStep?1.04f:.96f;
+        float volume=low?.28f:running?.65f:.56f;
+        footstepSource.PlayOneShot(clip,volume*(id==0?1f:.8f));
+    }
+
     public void Move(Vector3 v,bool crouch,bool jump,float yaw,float dt){
         low=crouch;motor.height=low?1.28f:1.87f;motor.center=Vector3.up*motor.height*.5f;
         suit.localScale=new(1,low?.68f:1,1);
         transform.rotation=Quaternion.Euler(0,yaw,0);
-        if(motor.isGrounded)vertical=jump&&!low?6:-2;
+        bool wasGrounded=motor.isGrounded;
+        if(wasGrounded)vertical=jump&&!low?6:-2;
+        var origin=transform.position;
         vertical-=18*dt;motor.Move((v+Vector3.up*vertical)*dt);
+        Footstep(transform.position-origin,dt,wasGrounded&&motor.isGrounded);
         step+=v.magnitude*dt*2.3f;
         float a=Mathf.Sin(step)*Mathf.Min(31,v.magnitude*7);
         left.localEulerAngles=new(a,0,0);right.localEulerAngles=new(-a,0,0);

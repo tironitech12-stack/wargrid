@@ -150,6 +150,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Wargrid.Match
   actors: []
   heroVisualPrefab: {fileID: 1305055740776263351, guid: d561ed46a48c12744be0d8b7aed6e949, type: 3}
+  walkFootstep: {fileID: 8300000, guid: 6354d2c3e1de2714488a473f8096eb80, type: 3}
+  runFootstep: {fileID: 0}
 --- !u!4 &1020618740
 Transform:
   m_ObjectHideFlags: 0

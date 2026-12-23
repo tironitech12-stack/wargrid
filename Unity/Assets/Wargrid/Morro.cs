@@ -38,22 +38,76 @@ public sealed class Morro {
     void House(float x,float z,float w,float d,int floors,float y=0,bool distant=false){
         float h=floors*3;
         var p=new Vector3(x,y,z);
-        Block(p+Vector3.up*h/2,new(w,h,d),colors[rnd.Next(colors.Length)],!distant);
-        Block(p+Vector3.up*h,new(w+.32f,.26f,d+.32f),"C1B3A0");
-        if(rnd.Next(3)!=0)Block(p+new Vector3(w*.22f,h+.65f,0),new(1.65f,1.25f,1.55f),"305276");
+        string facade=colors[rnd.Next(colors.Length)];
+        bool rooftopTank=rnd.Next(3)!=0;
         int front=z>0?-1:1;
-        for(int j=0;j<floors;j++){
-            if(!distant && j>0)Block(p+new Vector3(0,3*j,0),new(w+.18f,.14f,d+.18f),"DFBE98");
-            for(int k=-1;k<=1;k++){
+        if(distant){
+            Block(p+Vector3.up*h/2,new(w,h,d),facade);
+            Block(p+Vector3.up*h,new(w+.32f,.26f,d+.32f),"C1B3A0");
+            if(rooftopTank)Block(p+new Vector3(w*.22f,h+.65f,0),new(1.65f,1.25f,1.55f),"305276");
+            for(int j=0;j<floors;j++)for(int k=-1;k<=1;k++){
                 string tint=rnd.Next(6)==0?"FFCF79":"30404B";
                 Block(p+new Vector3(k*w*.31f,1.65f+3*j,front*(d/2+.04f)),new(1.35f,1.27f,.1f),tint);
-                if(!distant)Block(p+new Vector3(-Mathf.Sign(x)*(w/2+.04f),1.65f+3*j,k*d*.31f),new(.1f,1.2f,1.45f),tint);
+            }
+            return;
+        }
+
+        const float wall=.24f, doorway=1.8f, doorHeight=2.24f, slab=.19f;
+        const float stairWidth=1.62f, run=5.10f, guard=.92f;
+        const int steps=16;
+        float face=d/2-wall/2, side=w/2-wall/2;
+        float endZone=(d-run)/2;
+        void Piece(float px,float py,float pz,float width,float height,float depth,string color,bool solid=true)=>
+            Block(p+new Vector3(px,py,pz),new(width,height,depth),color,solid);
+
+        Piece(-side,h/2,0,wall,h,d,facade);
+        Piece(side,h/2,0,wall,h,d,facade);
+        Piece(0,h/2,-front*face,w-2*wall,h,wall,facade);
+        float jamb=(w-2*wall-doorway)/2;
+        for(int sign=-1;sign<=1;sign+=2){
+            Piece(sign*(doorway+jamb)/2,h/2,front*face,jamb,h,wall,facade);
+            Piece(sign*(doorway/2+.065f),doorHeight/2,front*d/2,.13f,doorHeight,.08f,"55463D",false);
+        }
+        Piece(0,(h+doorHeight)/2,front*face,doorway,h-doorHeight,wall,facade);
+        Piece(0,doorHeight+.07f,front*d/2,doorway+.24f,.14f,.1f,"55463D",false);
+        Piece(0,-.028f,0,w,.056f,d,"B7AEA0",false);
+
+        for(int j=0;j<floors;j++){
+            float floor=3*j, landing=floor+3;
+            int stairSide=j%2==0?-1:1;
+            float inner=w/2-wall-stairWidth;
+            float stairX=stairSide*(inner+stairWidth/2);
+            string floorColor=j==floors-1?"C1B3A0":"DFBE98";
+            Piece(stairSide*(inner-w/2)/2,landing-slab/2,0,inner+w/2,slab,d,floorColor);
+            for(int s=-1;s<=1;s+=2)
+                Piece(stairX,landing-slab/2,s*(run+endZone)/2,stairWidth,slab,endZone,floorColor);
+            Piece(stairSide*(inner-.055f),landing+guard/2,0,.11f,guard,run,"8B6953");
+            int direction=-front;
+            float tread=run/steps;
+            for(int i=0;i<steps;i++){
+                float top=(i+1)*3f/steps;
+                float stepZ=direction*(-run/2+(i+.5f)*tread);
+                Piece(stairX,floor+top/2,stepZ,stairWidth,top,tread+.002f,i%2==0?"AAA093":"B5AA9B");
+            }
+            // Mobília fora dos dois corredores laterais e do eixo da entrada.
+            float furnitureX=-stairSide*w*.22f;
+            Piece(furnitureX,floor+.42f,-front*.68f,.72f,.84f,1.46f,"765A47");
+            Piece(furnitureX,floor+.87f,-front*.68f,.78f,.06f,1.51f,"C9B39A",false);
+            Piece(furnitureX,floor+.29f,front*1.1f,.76f,.58f,1.75f,"536B68");
+            Piece(furnitureX-stairSide*.17f,floor+.80f,front*1.1f,.31f,.45f,1.75f,"647D78");
+            for(int k=-1;k<=1;k++){
+                string tint=rnd.Next(6)==0?"FFCF79":"30404B";
+                if(j!=0||k!=0)
+                    Piece(k*w*.31f,1.65f+floor,front*(d/2+.04f),1.35f,1.27f,.1f,tint,false);
+                Piece(-Mathf.Sign(x)*(w/2+.04f),1.65f+floor,k*d*.31f,.1f,1.2f,1.45f,tint,false);
             }
         }
-        if(distant)return;
-        Block(p+new Vector3(0,1.13f,front*(d/2+.1f)),new(1.6f,2.26f,.18f),"55463D");
-        Block(p+new Vector3(0,2.55f,front*(d/2+.55f)),new(w*.65f,.13f,1.15f),rnd.Next(2)==0?"177D7E":"B6422C");
-        for(int i=0;i<3;i++)Block(p+new Vector3(-w*.32f+i*.5f,h+.6f,d*.38f),new(.06f,1.3f,.06f),"624539");
+        for(int s=-1;s<=1;s+=2){
+            Piece(0,h+.40f,s*face,w,.80f,wall,facade);
+            Piece(s*side,h+.40f,0,wall,.80f,d-2*wall,facade);
+        }
+        if(rooftopTank)Piece(w*.22f,h+.625f,0,1.65f,1.25f,1.55f,"305276");
+        Piece(0,2.55f,front*(d/2+.55f),w*.65f,.13f,1.15f,rnd.Next(2)==0?"177D7E":"B6422C",false);
     }
     public Morro(Transform parent){
         root=new GameObject("Alto da Bola").transform;root.SetParent(parent);
@@ -86,7 +140,7 @@ public sealed class Morro {
                 foreach(int x in new[]{29,48,67})
                     foreach(int z in new[]{11,35,55,73})House(s*x,k*z,rnd.Next(10,15),z==73?8:13,rnd.Next(1,4));
                 House(12*s,49*k,14,12,2);
-                for(int i=0;i<3;i++)Block(new(s*(23+i),.24f*(i+1),k*10),new(1,.48f*(i+1),11),"BCA68D",true);
+                for(int i=0;i<3;i++)Block(new(s*(23+i),.24f*(i+1),k*23),new(1,.48f*(i+1),8),"BCA68D",true);
                 foreach(int x in new[]{8,37,57}){
                     Block(new(s*x,.68f,k*32),new(4,1.36f,1.5f),"745743",true);
                     Block(new(s*x,1.27f,k*32),new(4.04f,.14f,1.55f),"EFA62F");

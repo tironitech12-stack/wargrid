@@ -4,10 +4,12 @@ using System.Collections.Generic;
 namespace Wargrid {
 public partial class Match {
     static readonly Color amber=new(1,.66f,.085f), ink=new(.043f,.072f,.096f,.94f),steel=new(.13f,.19f,.23f,.94f),cyan=new(.28f,.84f,1),green=new(.54f,.92f,.44f);
-    bool interact;
+    bool interact,redDotActive;
+    const float AimFov=43f, RedDotMagnification=2f;
+    const int RedDotAction=12;
     Vector2 stick;
     readonly Dictionary<int,int> fingers=new();
-    readonly string[] actions={"TIRO","MIRA","PULO","BAIXO","ARMA","REC","USAR","LANÇAR","TIPO","SOLTAR","CORRER","II"};
+    readonly string[] actions={"TIRO","MIRA","PULO","BAIXO","ARMA","REC","USAR","LANÇAR","TIPO","SOLTAR","CORRER","II","RED DOT","CURA"};
     float scale=>Mathf.Min(Screen.safeArea.width/1280f,Screen.safeArea.height/720f);
     float W=>Screen.safeArea.width/scale;
     float H=>Screen.safeArea.height/scale;
@@ -17,13 +19,15 @@ public partial class Match {
             0=>new(x-164,y-244,122,110),1=>new(x-130,y-347,90,80),2=>new(x-253,y-296,78,75),
             3=>new(x-248,y-195,78,76),4=>new(x-135,y-100,99,74),5=>new(x-250,y-100,96,74),
             6=>new(x-370,y-242,100,78),7=>new(x-354,y-149,88,70),8=>new(x-354,y-71,88,58),
-            9=>new(35,y-374,105,65),10=>new(157,y-344,110,72),_=>new(x-94,18,70,60)};
+            9=>new(35,y-374,105,65),10=>new(157,y-344,110,72),RedDotAction=>new(x-130,y-432,90,73),13=>new(35,y-452,105,65),_=>new(x-94,18,70,60)};
     }
     void Controls(float dt){
         var axis=new Vector2(Input.GetAxisRaw("Horizontal"),Input.GetAxisRaw("Vertical"));
         bool fire=Input.GetMouseButton(0)&&!Application.isMobilePlatform,run=Input.GetKey(KeyCode.LeftShift),low=Input.GetKey(KeyCode.C);
         bool jump=Input.GetKeyDown(KeyCode.Space),swap=Input.GetKeyDown(KeyCode.Q),reload=Input.GetKeyDown(KeyCode.R),drop=Input.GetKeyDown(KeyCode.X),launch=Input.GetKeyDown(KeyCode.G);
-        ads=Input.GetMouseButton(1);interact=Input.GetKey(KeyCode.E);
+        bool heal=Input.GetKeyDown(KeyCode.H);
+        bool scoped=!Application.isMobilePlatform&&Input.GetMouseButton(1);
+        ads=scoped;interact=Input.GetKey(KeyCode.E);
         if(Input.GetKeyDown(KeyCode.F))shoulder=-shoulder;
         if(Input.GetKeyDown(KeyCode.T))selected=(selected+1)%4;
         for(int i=0;i<4;i++)if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))selected=i;
@@ -33,7 +37,7 @@ public partial class Match {
             bool began=t.phase==TouchPhase.Began;
             if(began){
                 int code=pos.x<W*.4f?-1:-2;
-                for(int j=0;j<actions.Length;j++)if(Key(j).Contains(pos)){code=j;break;}
+                for(int j=0;j<actions.Length;j++)if((j!=RedDotAction||Application.isMobilePlatform)&&Key(j).Contains(pos)){code=j;break;}
                 fingers[t.fingerId]=code;
             }
             if(!fingers.TryGetValue(t.fingerId,out int k))continue;
@@ -42,29 +46,108 @@ public partial class Match {
                 case -1:axis=Vector2.ClampMagnitude(new Vector2(pos.x-147,H-148-pos.y)/91,1);break;
                 case -2:look+=t.deltaPosition/scale*.155f;break;
                 case 0:fire=true;look+=t.deltaPosition/scale*.155f;break;
-                case 1:ads=true;break;case 2:jump|=began;break;case 3:low=true;break;
+                case 1:ads=true;look+=t.deltaPosition/scale*.155f;break;
+                case 2:jump|=began;break;case 3:low=true;break;
                 case 4:swap|=began;break;case 5:reload|=began;break;case 6:interact=true;break;
                 case 7:launch|=began;break;case 8:if(began)selected=(selected+1)%4;break;
                 case 9:drop|=began;break;case 10:run=true;break;case 11:if(began){paused=true;Unlock(true);}break;
+                case RedDotAction:scoped=ads=true;look+=t.deltaPosition/scale*.155f;break;
+                case 13:heal|=began;break;
             }
         }
-        stick=Vector2.ClampMagnitude(axis,1);yaw+=look.x*(ads?.56f:1);pitch=Mathf.Clamp(pitch-look.y*(ads?.56f:1),-68,68);
+        if(swap&&rules.carrier!=0){hero.Gun.finish=0;hero.slot=(hero.slot+1)%3;}
+        redDotActive=scoped;
+        float sensitivity=ads?.56f:1f;
+        if(scoped)sensitivity/=RedDotMagnification;
+        stick=Vector2.ClampMagnitude(axis,1);yaw+=look.x*sensitivity;pitch=Mathf.Clamp(pitch-look.y*sensitivity,-68,68);
         recoil=Mathf.MoveTowards(recoil,0,dt*7);
         var rotation=Quaternion.Euler(0,yaw,0);
         hero.Move(rotation*new Vector3(stick.x,0,stick.y)*(low?2.4f:ads?3.3f:run?7.7f:5.25f),low,jump,yaw,dt);
-        if(swap&&rules.carrier!=0){hero.Gun.finish=0;hero.slot=(hero.slot+1)%3;}
         if(drop&&rules.carrier==0){rules.Drop(0,Flat(hero.Pos));hero.dropLock=clock+1.25f;}
         if(reload&&!hero.Gun.Reload(clock)&&hero.Gun.reserve==0)Toast("SEM RESERVA   /   TROQUE DE ARMA");
+        if(heal&&!paused){
+            int recovered=hero.UseMedicalKit();
+            Toast(recovered>0?"CURA   +"+recovered+" PV":hero.MedicalKits==0?"SEM KITS NO STASH":"VIDA CHEIA");
+        }
         if(launch)RequestThrow();
         UpdateThrowPose();
         if(heroVisual)heroVisual.Pose(pitch-recoil,ads,stick.magnitude,dt);
         var aim=Quaternion.Euler(pitch-recoil,yaw,0);
-        Vector3 offset=aim*new Vector3(.68f*shoulder,.26f,ads?-1.6f:-3.4f);
+        // O modo reflex sai da câmera sobre o ombro para olhar pelo centro do visor.
+        Vector3 offset=scoped?rotation*new Vector3(0,0,.48f):aim*new Vector3(.68f*shoulder,.26f,ads?-1.6f:-3.4f);
         cam.transform.rotation=aim;
-        cam.transform.position=hero.Eye+offset.normalized*(Physics.SphereCast(hero.Eye,.16f,offset.normalized,out var h,offset.magnitude,Morro.Mask)?Mathf.Max(.05f,h.distance-.04f):offset.magnitude);
-        cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,ads?43:66,dt*14);
-        focus=Physics.Raycast(cam.transform.position,cam.transform.forward,out var hit,110,Morro.Mask|(1<<Morro.Body))&&hit.collider.gameObject!=hero.gameObject?hit.point:cam.transform.position+cam.transform.forward*110;
+        float clearance=scoped?.075f:.16f;
+        cam.transform.position=hero.Eye+offset.normalized*(Physics.SphereCast(hero.Eye,clearance,offset.normalized,out var h,offset.magnitude,Morro.Mask)?Mathf.Max(.05f,h.distance-.04f):offset.magnitude);
+        float fov=scoped?MagnifiedFov(AimFov,RedDotMagnification):ads?AimFov:66f;
+        cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,fov,1f-Mathf.Exp(-dt*18f));
+        if(fire)focus=TraceShot(hero,cam.transform.position,cam.transform.forward).point;
         if(fire)Fire(hero,(focus-hero.Eye).normalized,hero.Gun.spread*(ads?.38f:1));
+    }
+    public static float MagnifiedFov(float fov,float magnification)=>2f*Mathf.Atan(Mathf.Tan(fov*.5f*Mathf.Deg2Rad)/magnification)*Mathf.Rad2Deg;
+
+    Texture2D redDotLens;
+    void DrawRedDot(Rect safe){
+        if(!redDotLens)redDotLens=BuildRedDotLens();
+        var view=cam.pixelRect.center;
+        var center=new Vector2((view.x-safe.xMin)/scale,(safe.yMax-view.y)/scale);
+        float height=Mathf.Min(H*.87f,W*1.10f);
+        float width=height*.83f;
+        GUI.DrawTexture(new Rect(center.x-width*.5f,center.y-height*.40f,width,height),redDotLens);
+        if(clock<marker){
+            Panel(new(center.x-16,center.y-1,7,2),amber);
+            Panel(new(center.x+9,center.y-1,7,2),amber);
+        }
+    }
+    static Texture2D BuildRedDotLens(){
+        const int width=512,height=616;
+        var texture=new Texture2D(width,height,TextureFormat.RGBA32,false){name="Wargrid Visor Reflex 2x",wrapMode=TextureWrapMode.Clamp,hideFlags=HideFlags.HideAndDontSave};
+        var pixels=new Color32[width*height];
+        const float aa=.002f;
+        float Box(float x,float y,float cx,float cy,float hx,float hy,float radius){
+            var q=new Vector2(Mathf.Abs(x-cx)-hx+radius,Mathf.Abs(y-cy)-hy+radius);
+            return new Vector2(Mathf.Max(0,q.x),Mathf.Max(0,q.y)).magnitude+Mathf.Min(Mathf.Max(q.x,q.y),0)-radius;
+        }
+        float Edge(float distance)=>1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(-aa,aa,distance));
+        for(int row=0;row<height;row++)for(int col=0;col<width;col++){
+            float x=(col+.5f)/width-.5f;
+            float y=1f-(row+.5f)/height;
+            float outer=Box(x,y,0,.397f,.407f,.234f,.178f);
+            float inner=Box(x,y,0,.396f,.347f,.191f,.142f);
+            float lens=Edge(inner),frame=Edge(outer)*(1f-lens);
+            var color=new Color(.45f,.55f,.46f,lens*(.09f+.06f*Mathf.Clamp01((.43f-y)*3f)));
+            if(frame>0f){
+                float shine=Mathf.Exp(-Mathf.Pow((outer+.018f)*89f,2f))*(.48f+Mathf.Clamp01((.47f-y)*2f));
+                float bevel=Mathf.Exp(-Mathf.Pow((inner-.011f)*115f,2f))*.035f;
+                float value=.045f+shine*.095f+bevel;
+                color=new Color(value,value*1.10f,value*1.25f,frame+color.a);
+            }
+            float taper=Mathf.Clamp01((y-.55f)*2.8f);
+            float chassis=Box(x,y,0,.83f,.32f+taper*.166f,.279f,.07f);
+            float brow=Box(x,y,0,.63f,.359f,.074f,.055f);
+            float baseEdge=Mathf.Min(chassis,brow);
+            float cover=Edge(baseEdge);
+            if(cover>0f){
+                float shine=.09f*Mathf.Exp(-Mathf.Pow((y-.712f)*44f,2f))+.033f*Mathf.Exp(-Mathf.Pow((baseEdge+.018f)*98f,2f));
+                float value=.048f+shine+(1f-Mathf.Abs(x)*2f)*.024f;
+                if(Box(x,y,0,.759f,.143f,.028f,.013f)<0)value*=.31f;
+                float rivet=new Vector2((Mathf.Abs(x)-.28f)*1.20f,y-.669f).magnitude;
+                if(rivet<.019f)value=rivet>.013f?.14f:.031f;
+                var body=new Color(value,value*1.10f,value*1.26f,1f);
+                color=Color.Lerp(color,body,cover);
+            }
+            float notch=Edge(Box(x,y,0,.178f,.032f,.024f,.009f));
+            if(notch>0)color=Color.Lerp(color,new Color(.081f,.11f,.127f,1),notch);
+            float dot=new Vector2(x,(y-.40f)*height/width).magnitude;
+            float glow=.24f*Mathf.Exp(-Mathf.Pow(dot*61f,2f));
+            if(dot<.045f)color=Color.Lerp(color,new Color(1f,.075f,.025f,1f),Mathf.Max(glow,Edge(dot-.0055f)));
+            pixels[row*width+col]=color;
+        }
+        texture.SetPixels32(pixels);texture.Apply(false,true);return texture;
+    }
+    void OnDestroy(){
+        if(redDotLens)Destroy(redDotLens);
+        if(bloodMaterial)Destroy(bloodMaterial);
+        if(bloodTexture)Destroy(bloodTexture);
     }
     GUIStyle style;
     void Panel(Rect r,Color color){GUI.color=color;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;}
@@ -118,6 +201,8 @@ public partial class Match {
             return;
         }
         if(Event.current.type!=EventType.Repaint)return;
+        bool scoped=redDotActive;
+        if(scoped)DrawRedDot(safe);
         var gun=hero.Gun;
         int seconds=Mathf.Max(0,Mathf.CeilToInt(rules.remaining));
         Panel(new(mid-214,12,428,53),ink);
@@ -133,7 +218,7 @@ public partial class Match {
         for(int i=0;i<6;i++)MapDot(Morro.Sites[i],Morro.Names[i],i<4?cyan:green);
         MapDot(CorePos,"◆",amber);MapDot(hero.Pos,"+",Color.white);
         foreach(var p in actors)if(p!=hero&&p.team==0&&p.Alive)MapDot(p.Pos,"•",cyan);
-        foreach(var mate in actors){
+        if(!scoped)foreach(var mate in actors){
             if(mate==hero||!mate.Alive||mate.team!=hero.team||(mate.Pos-hero.Pos).sqrMagnitude>900)continue;
             var point=cam.WorldToScreenPoint(mate.Pos+Vector3.up*2.16f);
             if(point.z<=0||Smoky(hero.Eye,mate.Eye)||Physics.Linecast(hero.Eye,mate.Eye,Morro.Mask))continue;
@@ -142,33 +227,46 @@ public partial class Match {
             if(y1<130||y1>H-135)continue;
             Panel(new(x1-27,y1,54,19),ink);
             Text(new(x1-27,y1,54,19),"BOT "+mate.id,11,cyan);
-            Panel(new(x1-27,y1+19,.54f*mate.hp,3),green);
+            Panel(new(x1-27,y1+19,54f*mate.hp/Operator.MaxHealth,3),green);
         }
         var target=rules.carrier==0?Destination(hero):CorePos;
         var sp=cam.WorldToScreenPoint(target+Vector3.up*2.7f);
-        if(sp.z>0&&!Smoky(hero.Eye,target+Vector3.up)){
+        if(!scoped&&sp.z>0&&!Smoky(hero.Eye,target+Vector3.up)){
             float x=Mathf.Clamp((sp.x-safe.xMin)/scale,92,W-92),y=Mathf.Clamp((safe.yMax-sp.y)/scale,154,H-125);
             Panel(new(x-80,y-17,160,34),ink);Text(new(x-80,y-17,160,34),(rules.carrier==0?"DESTINO":"CORE")+"   "+(int)Vector3.Distance(hero.Pos,target)+" m",16,amber);
         }
-        for(int i=-1;i<=1;i+=2){
+        if(!scoped)for(int i=-1;i<=1;i+=2){
             Color c=clock<marker?amber:Color.white;
             Panel(new(mid+i*12-5,H/2-1,10,2),c);Panel(new(mid-1,H/2+i*12-5,2,10),c);
         }
+        if(clock<marker&&lastShotDamage>0){
+            string shotLabel=(lastHeadshot?"CABEÇA  •  ":"CORPO  •  ")+lastShotDamage;
+            Panel(new(mid-86,H/2-75,172,30),ink);
+            Text(new(mid-86,H/2-75,172,30),shotLabel,16,lastHeadshot?amber:Color.white);
+        }
         Panel(new(mid-250,H-80,500,64),ink);
-        Panel(new(mid-230,H-36,1.6f*hero.hp,7),green);
-        Text(new(mid-230,H-76,178,40),"VIDA   "+hero.hp,19,Color.white,true);
-        Text(new(mid-68,H-80,308,64),gun.name+"    "+(gun.finish>0?"RECARGA":gun.loaded+" / "+gun.reserve),24,Color.white);
+        Panel(new(mid-230,H-42,145f*hero.hp/Operator.MaxHealth,6),green);
+        Text(new(mid-230,H-78,165,34),"VIDA  "+hero.hp+" / "+Operator.MaxHealth,17,Color.white,true);
+        Text(new(mid-230,H-35,173,18),(Application.isMobilePlatform?"KITS  ×":"H  KIT MÉDICO  ×")+hero.MedicalKits,13,hero.MedicalKits>0?green:Color.white,true);
+        Text(new(mid-68,H-77,308,42),gun.name+"    "+(gun.finish>0?"RECARGA":gun.loaded+" / "+gun.reserve),24,Color.white);
+        Text(new(mid-68,H-38,308,20),gun.ammunition,13,amber);
         Panel(new(mid-111,H-118,222,34),ink);
         Text(new(mid-180,H-119,360,33),Types[selected]+"   × "+stock[selected],20,amber);
         if(Application.isMobilePlatform){
             Panel(new(49,H-246,196,196),new Color(0,0,0,.35f));
             Panel(new(116+stick.x*69,H-179-stick.y*69,62,62),amber);
-            for(int i=0;i<actions.Length;i++){if(i==9&&rules.carrier!=0)continue;Panel(Key(i),i==0?amber:ink);Text(Key(i),actions[i],15,i==0?ink:Color.white);}
+            for(int i=0;i<actions.Length;i++){
+                if(i==9&&rules.carrier!=0)continue;
+                bool hot=i==0||(i==RedDotAction&&scoped);
+                Panel(Key(i),hot?amber:ink);
+                Text(Key(i),i==13?actions[i]+" ×"+hero.MedicalKits:actions[i],15,i==13&&hero.MedicalKits>0?green:hot?ink:Color.white);
+            }
         }else {
-            Panel(new(W-305,22,283,108),ink);
+            Panel(new(W-305,22,283,140),ink);
             Text(new(W-300,25,275,32),"E  Usar     X  Soltar     Q  Arma",16,Color.white);
             Text(new(W-300,57,275,32),"1–4  Granada     G  Lançar",16,amber);
             Text(new(W-300,89,275,32),"R  Recarga     ESC  Menu",16,Color.white);
+            Text(new(W-300,121,275,32),"BOTÃO DIREITO  /  RED DOT 2×",16,scoped?amber:Color.white);
         }
         if(hero.hurt>clock)Panel(new(0,0,W,H),new Color(1,.08f,.02f,.17f));
         if(Smoky(cam.transform.position,cam.transform.position))Panel(new(0,0,W,H),new Color(.49f,.51f,.5f,.91f));

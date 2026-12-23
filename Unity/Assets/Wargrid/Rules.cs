@@ -5,12 +5,13 @@ namespace Wargrid {
 public sealed class Magazine {
     public readonly int capacity, damage;
     public readonly float interval, duration, spread;
-    public readonly string name;
+    public readonly string name,ammunition;
     public int loaded, reserve;
     public float ready, finish;
-    public Magazine(string n,int size,int stock,int power,float gap,float time,float dispersion){
-        name=n; capacity=loaded=size; reserve=stock; damage=power; interval=gap; duration=time; spread=dispersion;
+    public Magazine(string n,int size,int stock,int power,float gap,float time,float dispersion,string ammo="PADRÃO"){
+        name=n;ammunition=ammo;capacity=loaded=size;reserve=stock;damage=power;interval=gap;duration=time;spread=dispersion;
     }
+    public int DamageFor(bool headshot)=>headshot?Mathf.RoundToInt(damage*1.75f):damage;
     public bool Reload(float t){
         if(finish>0 || loaded==capacity || reserve<=0)return false;
         finish=t+duration; return true;
@@ -26,9 +27,9 @@ public sealed class Magazine {
         loaded--; ready=t+interval; return true;
     }
     public static Magazine[] Loadout()=>new[]{
-        new Magazine("TRGL-7",30,90,24,.112f,1.9f,.009f),
-        new Magazine("VPR-9",12,36,33,.24f,1.25f,.012f),
-        new Magazine("VLT-9",36,108,17,.078f,1.65f,.022f)};
+        new Magazine("TRGL-7",30,90,28,.112f,1.9f,.009f,"PULSO MÉDIO"),
+        new Magazine("VPR-9",12,36,37,.24f,1.25f,.012f,"IMPACTO PESADO"),
+        new Magazine("VLT-9",36,108,18,.078f,1.65f,.022f,"PULSO LEVE")};
 }
 public sealed class CoreRules {
     public readonly int[] links={0,0};
