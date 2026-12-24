@@ -129,6 +129,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1020618740}
   - component: {fileID: 1020618739}
+  - component: {fileID: 1020618741}
   m_Layer: 0
   m_Name: Treino - Alto da Bola
   m_TagString: Untagged
@@ -150,6 +151,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Wargrid.Match
   actors: []
   heroVisualPrefab: {fileID: 1305055740776263351, guid: d561ed46a48c12744be0d8b7aed6e949, type: 3}
+  rubroVisualPrefab: {fileID: 1539756942587571745, guid: ddb1d4c27565f174d9030ad29f441212, type: 3}
   walkFootstep: {fileID: 8300000, guid: 6354d2c3e1de2714488a473f8096eb80, type: 3}
   runFootstep: {fileID: 0}
 --- !u!4 &1020618740
@@ -167,6 +169,20 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1020618741
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1020618738}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ae223077a7883c43a08b20b5550f8c9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Wargrid.AltoDaBolaBackdrop
+  skyShader: {fileID: 4800000, guid: b36da933fabeda44d8882a890d70989c, type: 3}
+  hillsShader: {fileID: 4800000, guid: 5b3efbb7e231a57468d8d0f0b4dcc6a9, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

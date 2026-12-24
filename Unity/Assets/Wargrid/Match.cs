@@ -11,7 +11,7 @@ public partial class Match:MonoBehaviour {
     public CoreRules rules;
     Morro map; Streets streets; Transform round,core;
     Camera cam; Operator hero;
-    [SerializeField] GameObject heroVisualPrefab;
+    [SerializeField] GameObject heroVisualPrefab,rubroVisualPrefab;
     [SerializeField] AudioClip walkFootstep,runFootstep;
     OperatorPresentation heroVisual;
     readonly List<OperatorPresentation> operatorVisuals=new();
@@ -19,7 +19,8 @@ public partial class Match:MonoBehaviour {
     float clock,yaw,pitch,recoil,marker,toastUntil,shoulder=1;
     string notice="";
     bool playing,paused,ads;
-    int bots=7,level=1;
+    int bots=7,level=1,avatarTeam;
+    const string AvatarTeamKey="wargrid.avatarTeam";
     Vector3 focus;
     int aliveBlue,aliveRed;
     static readonly string[] Difficulty={"RECRUTA","TÁTICO","VETERANO"};
@@ -40,12 +41,14 @@ public partial class Match:MonoBehaviour {
         RenderSettings.fog=true;RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogStartDistance=52;RenderSettings.fogEndDistance=205;
         RenderSettings.fogColor=new Color(.76f,.83f,.87f);
         map=new Morro(transform);streets=new Streets();
+        if(TryGetComponent<AltoDaBolaBackdrop>(out var backdrop))backdrop.Build(cam,RenderSettings.fogColor);
         mist=Cloud(false);flame=Cloud(true);
-        report=AudioClip.Create("Estalo",5500,1,22050,false);
+report=AudioClip.Create("Estalo",5500,1,22050,false);
         float[] samples=new float[5500];for(int i=0;i<samples.Length;i++)samples[i]=(Random.value-.5f)*Mathf.Exp(-i/900f);
         report.SetData(samples,0);
         for(int i=0;i<voices.Length;i++){voices[i]=new GameObject("Audio").AddComponent<AudioSource>();voices[i].spatialBlend=.8f;voices[i].minDistance=4;}
         bots=PlayerPrefs.GetInt("bots",7);level=PlayerPrefs.GetInt("level",1);
+        avatarTeam=rubroVisualPrefab?Mathf.Clamp(PlayerPrefs.GetInt(AvatarTeamKey),0,1):0;
         Menu();
     }
     void Sound(Vector3 p,float speed){
@@ -58,26 +61,36 @@ public partial class Match:MonoBehaviour {
     void Menu(){
         playing=paused=false;Unlock(true);
         if(round)round.gameObject.SetActive(false);
-        cam.transform.position=new Vector3(29,24,-44);cam.transform.LookAt(new Vector3(-11,1,4));cam.fieldOfView=58;
+        bool rioPanorama=TryGetComponent<AltoDaBolaBackdrop>(out _);
+        cam.transform.position=new Vector3(29,24,-44);
+        cam.transform.LookAt(new Vector3(-11,rioPanorama?10:1,4));cam.fieldOfView=rioPanorama?68:58;
     }
-    public void Begin(int total,int difficulty){
+public void Begin(int total,int difficulty){
         bots=Mathf.Clamp(total,0,31);level=Mathf.Clamp(difficulty,0,2);
         PlayerPrefs.SetInt("bots",bots);PlayerPrefs.SetInt("level",level);
         if(round){round.gameObject.SetActive(false);Destroy(round.gameObject);}
         round=new GameObject("Treino").transform;
         effects.Clear();actors.Clear();fingers.Clear();rules=new CoreRules();
         clock=yaw=marker=nextThrow=recoil=toastUntil=0;pitch=4;selected=0;stock=new[]{2,1,2,1};
+        int playerTeam=rubroVisualPrefab?avatarTeam:0;
+        if(playerTeam==1)yaw=180f;
         heroVisual=null;smokePoseAt=-1f;pendingSmoke=false;
         operatorVisuals.Clear();shotHeads.Clear();lastShotDamage=0;lastHeadshot=false;
+        OperatorPresentation azulFit=null,rubroFit=null;
         for(int i=0;i<=bots;i++){
+            int team=playerTeam^(i%2);
             var p=new GameObject(i==0?"Você":"BOT "+i).AddComponent<Operator>();
-            p.transform.SetParent(round);p.Setup(map,i,i%2,Morro.Spawn(i%2,i/2));actors.Add(p);
+            p.transform.SetParent(round);p.Setup(map,i,team,Morro.Spawn(team,i/2));actors.Add(p);
             p.SetFootstepClips(walkFootstep,runFootstep);
             OperatorPresentation presentation=null;
-            if(heroVisualPrefab){
-                var visual=Instantiate(heroVisualPrefab,p.transform);
+            bool useRubro=p.team!=0&&rubroVisualPrefab;
+            var prefab=useRubro?rubroVisualPrefab:heroVisualPrefab;
+            if(prefab){
+                var visual=Instantiate(prefab,p.transform);
                 presentation=visual.AddComponent<OperatorPresentation>();
-                if(!presentation.Setup(p,map,heroVisual)){visual.SetActive(false);Destroy(visual);presentation=null;}
+                if(!presentation.Setup(p,map,useRubro?rubroFit:azulFit)){visual.SetActive(false);Destroy(visual);presentation=null;}
+                else if(useRubro&&!rubroFit)rubroFit=presentation;
+                else if(!useRubro&&!azulFit)azulFit=presentation;
             }
             operatorVisuals.Add(presentation);
             shotHeads.Add(presentation?presentation.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head):null);
@@ -110,20 +123,29 @@ public partial class Match:MonoBehaviour {
     bool lastHeadshot;
     const float ShotRange=110f;
 
-    void Damage(Operator p,int amount,Operator by){
-        if(!p.Alive||(p.team==by.team&&p!=by))return;
+    void Damage(Operator p,int amount,Operator by,bool environmental=false){
+        if(!p.Alive||(!environmental&&p.team==by.team&&p!=by))return;
         p.hp=Mathf.Max(0,p.hp-amount);p.hurt=clock+.28f;
-        if(by==hero&&p!=hero){marker=clock+.14f;lastShotDamage=0;lastHeadshot=false;}
+        if(by==hero&&p!=hero&&p.team!=by.team){marker=clock+.14f;lastShotDamage=0;lastHeadshot=false;}
         if(p.Alive)return;
-        if(p!=by)by.kills++;
+        if(p.team!=by.team)by.kills++;
         rules.Drop(p.id,Flat(p.Pos));p.gameObject.SetActive(false);
-        if(by==hero&&p!=hero)Toast("BOT "+p.id+" ELIMINADO");
+        if(by==hero&&p!=hero&&p.team!=by.team)Toast("BOT "+p.id+" ELIMINADO");
+    }
+
+    bool ResolveFall(Operator p,int amount){
+        if(amount<=0)return p.Alive;
+        int lost=Mathf.Min(p.hp,amount);
+        Damage(p,amount,p);
+        if(p==hero&&p.Alive)Toast("QUEDA   -"+lost+" PV");
+        return p.Alive;
     }
 
     readonly List<Transform> shotHeads=new();
     readonly RaycastHit[] shotBodies=new RaycastHit[32];
     struct ShotHit {
         public Operator actor;
+        public Collider surface;
         public Vector3 point,normal;
         public bool hit,head;
     }
@@ -133,7 +155,7 @@ public partial class Match:MonoBehaviour {
         float wall=ShotRange,nearest=ShotRange;
         if(Physics.Raycast(origin,dir,out var obstacle,ShotRange,Morro.Mask,QueryTriggerInteraction.Ignore)){
             wall=nearest=obstacle.distance;
-            result=new ShotHit{point=obstacle.point,normal=obstacle.normal,hit=true};
+            result=new ShotHit{surface=obstacle.collider,point=obstacle.point,normal=obstacle.normal,hit=true};
         }
         int count=Physics.RaycastNonAlloc(origin,dir,shotBodies,wall,1<<Morro.Body,QueryTriggerInteraction.Ignore);
         for(int i=0;i<count;i++){
@@ -249,7 +271,12 @@ public partial class Match:MonoBehaviour {
         dir=(dir+Random.insideUnitSphere*error).normalized;
         var hit=TraceShot(p,p.Eye,dir);
         if(!hit.hit)return;
-        if(!hit.actor){if(p==hero)ShowShotImpact(hit);return;}
+        if(!hit.actor){
+            var tank=hit.surface?hit.surface.GetComponentInParent<CaixaDagua>():null;
+            if(tank)tank.Puncture(hit.point,hit.normal,round);
+            if(p==hero)ShowShotImpact(hit);
+            return;
+        }
         if(hit.actor.team==p.team)return;
         ShowBloodSpray(hit,dir);
         int damage=g.DamageFor(hit.head);
@@ -294,7 +321,11 @@ public partial class Match:MonoBehaviour {
         return point;
     }
     void Brain(Operator p,float dt){
-        if(clock<p.blind){p.target=-1;return;}
+        if(clock<p.blind){
+            p.target=-1;
+            if(p.Airborne||p.LandingTime>0f)MoveBot(p,Vector3.zero,false,0f,dt);
+            return;
+        }
         if(p.Gun.loaded==0&&!p.Gun.Reload(clock)&&p.Gun.reserve==0&&rules.carrier!=p.id)
             for(int i=0;i<3;i++)if(p.guns[i].loaded+p.guns[i].reserve>0){p.slot=i;break;}
         if(clock>=p.think){
@@ -344,7 +375,10 @@ public partial class Match:MonoBehaviour {
             if(rules.carrier!=p.id&&aim.sqrMagnitude<350)move=Vector3.Cross(Vector3.up,face.normalized)*Mathf.Sin(clock*2+p.id)*3;
         }
         if(face.sqrMagnitude>.01f)p.angle=Mathf.Atan2(face.x,face.z)*Mathf.Rad2Deg;
-        p.Move(move,false,clock<p.stuck,p.angle,dt);
+        MoveBot(p,move,clock<p.stuck,lookPitch,dt);
+    }
+    void MoveBot(Operator p,Vector3 move,bool jump,float lookPitch,float dt){
+        if(!ResolveFall(p,p.Move(move,false,jump,p.angle,dt)))return;
         if(operatorVisuals[p.id])operatorVisuals[p.id].Pose(lookPitch,p.target>=0,move.magnitude/5.9f,dt);
     }
 }

@@ -19,7 +19,7 @@ public class Operator:MonoBehaviour {
     public CharacterController motor;
     public Transform suit,arm,left,right;
     public Vector3 Pos=>transform.position;
-    public Vector3 Eye=>Pos+Vector3.up*(low?1.06f:1.59f);
+    public Vector3 Eye=>Pos+Vector3.up*(Traversal!=TraversalKind.None?.89f:low?1.06f:1.59f);
     public bool Alive=>hp>0;
     public void Setup(Morro m,int number,int side,Vector3 start){
         id=number;team=side;transform.position=start;gameObject.layer=Morro.Body;
@@ -99,19 +99,86 @@ public class Operator:MonoBehaviour {
         footstepSource.PlayOneShot(clip,volume*(id==0?1f:.8f));
     }
 
-    public void Move(Vector3 v,bool crouch,bool jump,float yaw,float dt){
-        low=crouch;motor.height=low?1.28f:1.87f;motor.center=Vector3.up*motor.height*.5f;
-        suit.localScale=new(1,low?.68f:1,1);
-        transform.rotation=Quaternion.Euler(0,yaw,0);
+    const float JumpSpeed=6f, Gravity=18f, SafeFallDistance=3f, DamagePerMeter=8f;
+    public const float LandingDuration=.24f;
+    float fallPeak,airTime;
+    public bool Airborne{get;private set;}
+    public float AirBlend=>Mathf.SmoothStep(0f,1f,airTime/.09f);
+    public float LandingTime{get;private set;}
+    public float LandingStrength{get;private set;}
+    readonly TraversalMotor traversal=new();
+    bool compact;
+    public TraversalKind Traversal=>traversal.Kind;
+    public float TraversalProgress=>traversal.Progress;
+    public Vector3 TraversalContact=>traversal.Contact;
+    public Vector3 TraversalForward=>traversal.Forward;
+    void SetHeight(float height){
+        if(Mathf.Approximately(motor.height,height))return;
+        motor.height=height;motor.center=Vector3.up*height*.5f;
+    }
+    public int Move(Vector3 v,bool crouch,bool jump,float yaw,float dt,bool allowTraversal=false){
         bool wasGrounded=motor.isGrounded;
-        if(wasGrounded)vertical=jump&&!low?6:-2;
+        var facing=Quaternion.Euler(0,yaw,0);
+        if(Traversal==TraversalKind.None&&allowTraversal&&jump&&!crouch&&
+           (wasGrounded||Airborne&&vertical>-5f)&&Vector3.Dot(v,facing*Vector3.forward)>-.10f&&
+           traversal.TryStart(motor,facing*Vector3.forward,wasGrounded)){
+            compact=true;SetHeight(TraversalMotor.CompactHeight);
+            motor.stepOffset=0f;
+            if(!Airborne)fallPeak=Pos.y;
+            Airborne=true;LandingTime=0f;vertical=0f;
+            suit.localScale=new Vector3(1f,.68f,1f);
+        }
+        if(Traversal!=TraversalKind.None){
+            transform.rotation=Quaternion.LookRotation(TraversalForward);
+            traversal.Step(motor,dt);
+            if(Traversal==TraversalKind.None){
+                // Standing is restored only if the full controller still fits.
+                compact=!TraversalMotor.Clear(motor,Pos,TraversalMotor.StandingHeight);
+                if(!compact){SetHeight(crouch?1.28f:TraversalMotor.StandingHeight);motor.stepOffset=.32f;}
+                fallPeak=Mathf.Max(fallPeak,Pos.y);
+            }
+            return 0;
+        }
+        if(compact&&TraversalMotor.Clear(motor,Pos,crouch?1.28f:TraversalMotor.StandingHeight)){
+            compact=false;motor.stepOffset=.32f;
+        }
+        low=crouch||compact;
+        SetHeight(compact?TraversalMotor.CompactHeight:low?1.28f:TraversalMotor.StandingHeight);
+        transform.rotation=facing;
+        bool takeoff=wasGrounded&&jump&&!low;
+        if(wasGrounded)vertical=takeoff?JumpSpeed:-2f;
         var origin=transform.position;
-        vertical-=18*dt;motor.Move((v+Vector3.up*vertical)*dt);
-        Footstep(transform.position-origin,dt,wasGrounded&&motor.isGrounded);
+        vertical-=Gravity*dt;
+        float impactSpeed=Mathf.Max(0f,-vertical);
+        var collision=motor.Move((v+Vector3.up*vertical)*dt);
+        if((collision&CollisionFlags.Above)!=0&&vertical>0f)vertical=0f;
+        bool grounded=motor.isGrounded&&!takeoff;
+        int fallDamage=0;
+        LandingTime=Mathf.Max(0f,LandingTime-dt);
+        if(!grounded){
+            fallPeak=Mathf.Max(Airborne?fallPeak:origin.y,Pos.y);
+            airTime+=dt;
+            LandingTime=0f;
+        }else if(Airborne){
+            float distance=Mathf.Max(0f,fallPeak-Pos.y);
+            if(distance>.32f&&impactSpeed>3f){
+                LandingTime=LandingDuration;
+                LandingStrength=Mathf.Lerp(.42f,1f,Mathf.InverseLerp(.45f,4.5f,distance));
+            }
+            fallDamage=Mathf.CeilToInt(Mathf.Clamp((distance-SafeFallDistance)*DamagePerMeter,0f,MaxHealth));
+            airTime=0f;
+        }
+        Airborne=!grounded;
+        Footstep(Pos-origin,dt,wasGrounded&&grounded);
         step+=v.magnitude*dt*2.3f;
         float a=Mathf.Sin(step)*Mathf.Min(31,v.magnitude*7);
-        left.localEulerAngles=new(a,0,0);right.localEulerAngles=new(-a,0,0);
+        float recovery=LandingTime>0f?Mathf.Sin(LandingTime/LandingDuration*Mathf.PI)*LandingStrength:0f;
+        float tuck=1f-Mathf.InverseLerp(-12f,0f,vertical);
+        suit.localScale=new(1,(low?.68f:1f)-recovery*.10f,1);
+        left.localEulerAngles=new(Mathf.Lerp(a,-Mathf.Lerp(43f,15f,tuck),AirBlend),0,0);
+        right.localEulerAngles=new(Mathf.Lerp(-a,Mathf.Lerp(25f,8f,tuck),AirBlend),0,0);
         arm.localScale=new(.155f,.19f,slot==1?.42f:slot==0?.83f:.68f);
+        return fallDamage;
     }
 }
 // A shared two-metre grid, sampled once from the same colliders used for bullets.

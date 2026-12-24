@@ -100,6 +100,48 @@ internal sealed class CrouchPose {
         }
     }
 
+    public void ApplyTraversal(Operator actor){
+        float t=actor.TraversalProgress;
+        float tuck=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.07f,.45f,t))*(1f-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.76f,1f,t)));
+        bool window=actor.Traversal==TraversalKind.Window,climb=actor.Traversal==TraversalKind.Climb;
+        float over=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.46f,.81f,t));
+        float lift=window?.39f:climb?.44f:.29f;
+        float rear=climb?-.19f:-.30f;
+        var a=axes.TransformPoint(new Vector3(-.16f,.13f+lift*tuck,Mathf.Lerp(.20f,.38f,over))*scale);
+        var b=axes.TransformPoint(new Vector3(.16f,.12f+(lift-.12f)*tuck,Mathf.Lerp(rear,.04f,over))*scale);
+        var toes=axes.rotation*Quaternion.Euler(Mathf.Lerp(0f,climb?27f:12f,tuck),0f,0f);
+        left.Solve(a,axes.forward-axes.right*.20f,toes,tuck);
+        right.Solve(b,axes.forward+axes.right*.20f,toes,tuck);
+    }
+
+    public Vector3 ApplyAir(Operator actor){
+        var before=hips.position;
+        float extension=Mathf.InverseLerp(1f,-9f,actor.vertical);
+        float landing=actor.Airborne?0f:1f-actor.LandingTime/Operator.LandingDuration;
+        float contact=Mathf.SmoothStep(0f,1f,landing/.18f);
+        float recovery=Mathf.SmoothStep(0f,1f,(landing-.18f)/.82f);
+        float compression=contact*(1f-recovery)*actor.LandingStrength;
+        float blend=actor.Airborne?actor.AirBlend:1f-recovery;
+        var pelvis=axes.TransformPoint(new Vector3(0,.91f-.19f*compression,.04f+.065f*compression)*scale);
+        hips.position=Vector3.Lerp(before,pelvis,blend);
+        AirFoot(left,-1f,Mathf.Lerp(.34f,.15f,extension),Mathf.Lerp(.37f,.08f,extension),contact,blend);
+        AirFoot(right,1f,Mathf.Lerp(-.31f,-.17f,extension),Mathf.Lerp(.29f,.065f,extension),contact,blend);
+        return hips.position-before;
+    }
+
+    void AirFoot(Leg leg,float side,float z,float lift,float contact,float blend){
+        var foot=new Vector3(side*.15f,lift,z)*scale;
+        var point=axes.TransformPoint(foot);
+        if(contact>0f){
+            var planted=Ground(axes.TransformPoint(new Vector3(side*.17f,0f,side<0f?.19f:-.12f)*scale));
+            point=Vector3.Lerp(point,planted,contact);
+        }
+        float pitch=Mathf.Lerp(18f,0f,contact);
+        var ankle=point+axes.up*leg.GroundOffset(pitch);
+        var rotation=axes.rotation*Quaternion.Euler(pitch,side*6f,0f);
+        leg.Solve(ankle,axes.forward+axes.right*side*.10f,rotation,blend);
+    }
+
     public Vector3 Apply(){
         if(weight<=0f)return Vector3.zero;
         var before=hips.position;

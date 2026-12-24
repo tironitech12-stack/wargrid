@@ -17,7 +17,7 @@ public sealed class OperatorPresentation : MonoBehaviour {
     const float ClipYawCorrection=35f;
     float pitch, kick, throwTime=-1f;
     bool aiming;
-    int shownSlot=-1;
+    int shownSlot=-1,ikFrame=-1;
     public const float ReleaseTime=.24f;
 
     public bool Setup(Operator actor,Morro map,OperatorPresentation fitted=null){
@@ -111,8 +111,10 @@ public sealed class OperatorPresentation : MonoBehaviour {
     public void Pose(float lookPitch,bool ads,float speed,float dt){
         UpdateWeapon();
         pitch=lookPitch;aiming=ads;kick=Mathf.MoveTowards(kick,0f,dt*5f);
-        rig.SetFloat("Speed",speed);rig.SetBool("IsCrouching",owner.low);
-        crouchPose?.Update(owner.low,owner.motor.isGrounded,owner.motor.velocity,dt);
+        bool airPose=owner.Airborne||owner.LandingTime>0f;
+        rig.SetFloat("Speed",owner.Airborne?0f:speed);
+        rig.SetBool("IsCrouching",owner.low&&!airPose);
+        crouchPose?.Update(owner.low&&!airPose,!owner.Airborne,owner.motor.velocity,dt);
     }
     public void Fire(){kick=1f;}
     readonly Transform[] heldThrowables=new Transform[4];
@@ -125,8 +127,39 @@ public sealed class OperatorPresentation : MonoBehaviour {
     }
     public void ThrowPose(float elapsed){throwTime=elapsed;}
 
+    void TraversalIK(){
+        float t=owner.TraversalProgress;
+        bool climb=owner.Traversal==TraversalKind.Climb, window=owner.Traversal==TraversalKind.Window;
+        float tuck=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.04f,.42f,t))*(1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.77f,1f,t)));
+        float lean=window?59f:climb?34f:41f;
+        var axes=owner.transform;
+        rig.bodyPosition+=axes.forward*(tuck*.10f)-Vector3.up*(tuck*(window?.42f:climb?.24f:.32f));
+        rig.bodyRotation=Quaternion.AngleAxis(lean*tuck,axes.right)*rig.bodyRotation;
+        float grip=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.03f,climb?.16f:.26f,t))*(1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(climb?.51f:.47f,.74f,t)));
+        var edge=owner.TraversalContact+owner.TraversalForward*.045f+Vector3.up*.025f;
+        var left=edge-axes.right*(window?.22f:.26f);
+        var right=edge+axes.right*(window?.22f:.26f);
+        rig.SetIKPositionWeight(AvatarIKGoal.LeftHand,grip);
+        rig.SetIKPositionWeight(AvatarIKGoal.RightHand,grip*(climb||window?1f:.35f));
+        rig.SetIKRotationWeight(AvatarIKGoal.LeftHand,grip*.75f);
+        rig.SetIKRotationWeight(AvatarIKGoal.RightHand,grip*(climb||window?.75f:.25f));
+        rig.SetIKPosition(AvatarIKGoal.LeftHand,left);
+        rig.SetIKPosition(AvatarIKGoal.RightHand,right);
+        var palm=axes.rotation*Quaternion.Euler(24f,0f,0f);
+        rig.SetIKRotation(AvatarIKGoal.LeftHand,palm*leftRest);
+        rig.SetIKRotation(AvatarIKGoal.RightHand,palm*rightRest);
+        rig.SetIKHintPositionWeight(AvatarIKHint.LeftElbow,0f);
+        rig.SetIKHintPositionWeight(AvatarIKHint.RightElbow,0f);
+    }
+
     void OnAnimatorIK(int layer){
         if(!owner)return;
+        ikFrame=Time.frameCount;
+        if(owner.Traversal!=TraversalKind.None){
+            holding=false;prop.gameObject.SetActive(false);
+            if(smoke)smoke.gameObject.SetActive(false);
+            TraversalIK();return;
+        }
         bool throwing=throwTime>=0f&&throwTime<.56f;
         prop.gameObject.SetActive(!throwing);
         if(smoke)smoke.gameObject.SetActive(throwing&&throwTime<ReleaseTime);
@@ -181,12 +214,15 @@ public sealed class OperatorPresentation : MonoBehaviour {
     }
 
     void LateUpdate(){
-        if(!owner)return;
+        if(!owner||ikFrame!=Time.frameCount)return;
         // O Animator resolve o alcance; aplicar a orientação aos ossos finais evita a
         // diferença de eixos entre seus alvos humanoides e as palmas desta malha.
         if(holding){rightHand.rotation=heldRightRotation;leftHand.rotation=heldLeftRotation;}
         if(gripShape>=0)gripSkin.SetBlendShapeWeight(gripShape,holding?100f:0f);
-        if(crouchPose!=null)prop.position+=crouchPose.Apply();
+        if(crouchPose!=null&&rig.isInitialized){
+            if(owner.Traversal!=TraversalKind.None)crouchPose.ApplyTraversal(owner);
+            else prop.position+=owner.Airborne||owner.LandingTime>0f?crouchPose.ApplyAir(owner):crouchPose.Apply();
+        }
         if(!smoke||!smoke.gameObject.activeSelf)return;
         smoke.SetPositionAndRotation(Vector3.Lerp(rightHand.position,prop.position,.4f)+owner.transform.forward*.045f,owner.transform.rotation);
     }

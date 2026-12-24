@@ -55,21 +55,28 @@ public partial class Match {
                 case 13:heal|=began;break;
             }
         }
-        if(swap&&rules.carrier!=0){hero.Gun.finish=0;hero.slot=(hero.slot+1)%3;}
-        redDotActive=scoped;
         float sensitivity=ads?.56f:1f;
         if(scoped)sensitivity/=RedDotMagnification;
         stick=Vector2.ClampMagnitude(axis,1);yaw+=look.x*sensitivity;pitch=Mathf.Clamp(pitch-look.y*sensitivity,-68,68);
         recoil=Mathf.MoveTowards(recoil,0,dt*7);
         var rotation=Quaternion.Euler(0,yaw,0);
-        hero.Move(rotation*new Vector3(stick.x,0,stick.y)*(low?2.4f:ads?3.3f:run?7.7f:5.25f),low,jump,yaw,dt);
-        if(drop&&rules.carrier==0){rules.Drop(0,Flat(hero.Pos));hero.dropLock=clock+1.25f;}
-        if(reload&&!hero.Gun.Reload(clock)&&hero.Gun.reserve==0)Toast("SEM RESERVA   /   TROQUE DE ARMA");
-        if(heal&&!paused){
-            int recovered=hero.UseMedicalKit();
-            Toast(recovered>0?"CURA   +"+recovered+" PV":hero.MedicalKits==0?"SEM KITS NO STASH":"VIDA CHEIA");
+        bool traversing=hero.Traversal!=TraversalKind.None;
+        bool canTraverse=smokePoseAt<0f||clock-smokePoseAt>=.56f;
+        if(!ResolveFall(hero,hero.Move(rotation*new Vector3(stick.x,0,stick.y)*(low?2.4f:ads?3.3f:run?7.7f:5.25f),low,jump,yaw,dt,canTraverse)))return;
+        traversing|=hero.Traversal!=TraversalKind.None;
+        if(traversing){
+            fire=ads=scoped=interact=false;
+        }else{
+            if(swap&&rules.carrier!=0){hero.Gun.finish=0;hero.slot=(hero.slot+1)%3;}
+            if(drop&&rules.carrier==0){rules.Drop(0,Flat(hero.Pos));hero.dropLock=clock+1.25f;}
+            if(reload&&!hero.Gun.Reload(clock)&&hero.Gun.reserve==0)Toast("SEM RESERVA   /   TROQUE DE ARMA");
+            if(heal&&!paused){
+                int recovered=hero.UseMedicalKit();
+                Toast(recovered>0?"CURA   +"+recovered+" PV":hero.MedicalKits==0?"SEM KITS NO STASH":"VIDA CHEIA");
+            }
+            if(launch)RequestThrow();
         }
-        if(launch)RequestThrow();
+        redDotActive=scoped;
         UpdateThrowPose();
         if(heroVisual)heroVisual.Pose(pitch-recoil,ads,stick.magnitude,dt);
         var aim=Quaternion.Euler(pitch-recoil,yaw,0);
@@ -168,22 +175,30 @@ public partial class Match {
             Panel(new(0,0,W,86),ink);Panel(new(42,24,9,38),amber);
             Text(new(65,0,410,86),"WARGRID  ///",39,Color.white,true);
             Text(new(W-370,0,350,86),"TREINO     /     CORE WAR",21,amber);
-            float y=(H-530)/2+36;
-            Panel(new(44,y,503,530),ink);Panel(new(44,y,503,5),amber);
-            Text(new(76,y+20,440,36),"01     /     RIO DE JANEIRO",19,amber,true);
-            Text(new(76,y+53,440,62),"ALTO DA BOLA",44,Color.white,true);
-            Text(new(76,y+116,440,42),"BOTS     /     INCLUINDO ALIADOS",17,cyan,true);
-            if(Button(new(76,y+165,66,60),"−"))bots=Mathf.Max(0,bots-1);
-            if(Button(new(447,y+165,66,60),"+"))bots=Mathf.Min(31,bots+1);
-            Text(new(150,y+158,290,48),bots+" BOTS",28,Color.white);
-            Text(new(149,y+200,294,24),(1+bots/2)+" AZUL    ×    "+((bots+1)/2)+" VERMELHO",15,amber);
+            float y=(H-590)/2+43;
+            Panel(new(44,y,503,590),ink);Panel(new(44,y,503,5),amber);
+            Text(new(76,y+14,440,30),"01     /     RIO DE JANEIRO",19,amber,true);
+            Text(new(76,y+40,440,59),"ALTO DA BOLA",44,Color.white,true);
+            Text(new(76,y+103,440,26),"ESCOLHA SEU AVATAR",17,cyan,true);
+            int team=avatarTeam;
+            if(Button(new(76,y+136,214,53),"POLICIAL  /  AZUL",team==0,18))team=0;
+            if(rubroVisualPrefab){
+                if(Button(new(299,y+136,214,53),"RUBRO",team==1,18))team=1;
+            }else Text(new(299,y+136,214,53),"RUBRO INDISPONÍVEL",15,Color.white);
+            if(team!=avatarTeam){avatarTeam=team;PlayerPrefs.SetInt(AvatarTeamKey,team);}
+            Text(new(76,y+203,440,36),"BOTS     /     INCLUINDO ALIADOS",17,cyan,true);
+            if(Button(new(76,y+245,66,60),"−"))bots=Mathf.Max(0,bots-1);
+            if(Button(new(447,y+245,66,60),"+"))bots=Mathf.Min(31,bots+1);
+            Text(new(150,y+238,290,48),bots+" BOTS",28,Color.white);
+            int allies=1+bots/2,enemies=(bots+1)/2;
+            Text(new(149,y+280,294,24),(team==0?allies:enemies)+" AZUL    ×    "+(team==1?allies:enemies)+" RUBRO",15,amber);
             for(int i=0;i<5;i++){
                 int n=(1<<(i+1))-1;
-                if(Button(new(76+i*89,y+238,81,39),((n+1)/2)+" × "+((n+1)/2),bots==n,16))bots=n;
+                if(Button(new(76+i*89,y+318,81,39),((n+1)/2)+" × "+((n+1)/2),bots==n,16))bots=n;
             }
-            Text(new(76,y+290,432,38),"DIFICULDADE",17,cyan,true);
-            for(int i=0;i<3;i++)if(Button(new(76+i*148,y+332,141,53),Difficulty[i],level==i,17))level=i;
-            if(Button(new(76,y+413,437,83),"INICIAR TREINO   »",true,28))Begin(bots,level);
+            Text(new(76,y+367,432,33),"DIFICULDADE",17,cyan,true);
+            for(int i=0;i<3;i++)if(Button(new(76+i*148,y+406,141,53),Difficulty[i],level==i,17))level=i;
+            if(Button(new(76,y+484,437,74),"INICIAR TREINO   »",true,28))Begin(bots,level);
             Panel(new(W-546,H-133,507,96),ink);
             Text(new(W-528,H-127,475,41),"CAMPO  ›  2 TERMINAIS  ›  CENTRAL",22,amber);
             Text(new(W-528,H-89,475,39),"Capture o CORE e defenda cada conexão.",18,Color.white);
@@ -191,9 +206,9 @@ public partial class Match {
         }
         if(paused||rules.ended){
             Panel(new(0,0,W,H),new Color(0,0,0,.56f));Panel(new(mid-282,H/2-175,564,350),ink);
-            string title=paused?"PAUSA":!hero.Alive?"ELIMINADO":rules.winner==0?"VITÓRIA":rules.winner==1?"DERROTA":"EMPATE";
+            string title=paused?"PAUSA":!hero.Alive?"ELIMINADO":rules.winner<0?"EMPATE":rules.winner==hero.team?"VITÓRIA":"DERROTA";
             Text(new(mid-270,H/2-158,540,78),title,46,amber);
-            Text(new(mid-270,H/2-80,540,55),hero.kills+" ELIMINAÇÕES    /    "+rules.Count(0)+" CONEXÕES",21,Color.white);
+            Text(new(mid-270,H/2-80,540,55),hero.kills+" ELIMINAÇÕES    /    "+rules.Count(hero.team)+" CONEXÕES",21,Color.white);
             if(Button(new(mid-205,H/2,410,67),paused?"CONTINUAR":"JOGAR DE NOVO",true)){
                 if(paused){paused=false;Unlock(false);}else Begin(bots,level);
             }
@@ -209,15 +224,17 @@ public partial class Match {
         Text(new(mid-205,12,115,53),"AZUL  "+aliveBlue,18,cyan);
         Text(new(mid-100,12,200,53),$"{seconds/60:00}:{seconds%60:00}",29,Color.white);
         Text(new(mid+86,12,125,53),"RUBRO  "+aliveRed,18,new(1,.49f,.33f));
+        int links=rules.Count(hero.team);
         string objective=rules.site>=0?Morro.Names[rules.site]+(rules.contested?"   DISPUTA":"   DEFESA")+"   "+Mathf.CeilToInt((rules.site<4?20:30)-rules.progress)+" s":
-            rules.carrier==0?(rules.Count(0)<2?"INSTALE NO TERMINAL":"ATIVE N1 OU N2"):rules.carrier<0?"PEGUE O CORE":"CORE EM TRANSPORTE";
-        Panel(new(mid-245,70,490,40),ink);Text(new(mid-245,70,490,40),objective+"     /     "+rules.Count(0)+" DE 2",18,amber);
+            rules.carrier==0?(links<2?"INSTALE NO TERMINAL":"ATIVE N1 OU N2"):rules.carrier<0?"PEGUE O CORE":"CORE EM TRANSPORTE";
+        Panel(new(mid-245,70,490,40),ink);Text(new(mid-245,70,490,40),objective+"     /     "+links+" DE 2",18,amber);
         if(rules.site>=0)Panel(new(mid-245,108,490*rules.progress/(rules.site<4?20:30),5),cyan);
         if(toastUntil>clock)Text(new(mid-310,119,620,40),notice,20,Color.white);
         Panel(new(24,24,182,182),ink);
         for(int i=0;i<6;i++)MapDot(Morro.Sites[i],Morro.Names[i],i<4?cyan:green);
         MapDot(CorePos,"◆",amber);MapDot(hero.Pos,"+",Color.white);
-        foreach(var p in actors)if(p!=hero&&p.team==0&&p.Alive)MapDot(p.Pos,"•",cyan);
+        Color allyColor=hero.team==0?cyan:new Color(1,.49f,.33f);
+        foreach(var p in actors)if(p!=hero&&p.team==hero.team&&p.Alive)MapDot(p.Pos,"•",allyColor);
         if(!scoped)foreach(var mate in actors){
             if(mate==hero||!mate.Alive||mate.team!=hero.team||(mate.Pos-hero.Pos).sqrMagnitude>900)continue;
             var point=cam.WorldToScreenPoint(mate.Pos+Vector3.up*2.16f);
