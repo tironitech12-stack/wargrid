@@ -176,7 +176,16 @@ public partial class Match {
         if(!playing){
             if(menuLanding){
                 if(!menuBackdrop)menuBackdrop=Resources.Load<Texture2D>("MenuBackdrop");
-                if(menuBackdrop)GUI.DrawTexture(new Rect(0,0,W,H),menuBackdrop,ScaleMode.ScaleAndCrop);
+                if(menuBackdrop){
+                    // Um movimento lento na arte dá vida ao menu sem deslocar os controles.
+                    float t=Time.unscaledTime;
+                    float border=W*.045f;
+                    float driftX=Mathf.Sin(t*.22f)*border*.55f;
+                    float driftY=Mathf.Sin(t*.17f+.8f)*border*.24f;
+                    GUI.BeginGroup(new Rect(0,0,W,H));
+                    GUI.DrawTexture(new Rect(-border+driftX,-border+driftY,W+border*2,H+border*2),menuBackdrop,ScaleMode.ScaleAndCrop);
+                    GUI.EndGroup();
+                }
                 Panel(new(0,0,W,78),new Color(.015f,.025f,.035f,.77f));
                 Panel(new(0,H-84,W,84),new Color(.015f,.025f,.035f,.73f));
                 Panel(new(60,H*.27f,7,H*.38f),amber);
