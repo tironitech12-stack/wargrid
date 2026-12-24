@@ -5,7 +5,8 @@ namespace Wargrid {
 public partial class Match {
     static readonly Color amber=new(1,.66f,.085f), ink=new(.043f,.072f,.096f,.94f),steel=new(.13f,.19f,.23f,.94f),cyan=new(.28f,.84f,1),green=new(.54f,.92f,.44f);
     bool interact,redDotActive;
-    bool menuLanding=true;
+    enum MenuPage { Landing, Modes, Training }
+    MenuPage menuPage=MenuPage.Landing;
     Texture2D menuBackdrop;
     const float AimFov=43f, RedDotMagnification=2f;
     const int RedDotAction=12;
@@ -169,24 +170,26 @@ public partial class Match {
         bool press=GUI.Button(r,GUIContent.none,GUIStyle.none);
         Panel(r,hot?amber:steel);Text(r,s,size,hot?ink:Color.white);return press;
     }
+    void DrawMenuBackdrop(){
+        if(!menuBackdrop)menuBackdrop=Resources.Load<Texture2D>("MenuBackdrop");
+        if(!menuBackdrop)return;
+        // Deslocar as UVs mantém o retângulo fixo e evita saltos de pixels no IMGUI.
+        float t=Time.unscaledTime;
+        float imageAspect=(float)menuBackdrop.width/menuBackdrop.height;
+        float screenAspect=W/H;
+        float width=(imageAspect>screenAspect?screenAspect/imageAspect:1f)*.98f;
+        float height=(imageAspect>screenAspect?1f:imageAspect/screenAspect)*.98f;
+        float x=(1f-width)*.5f+Mathf.Sin(t*.12f)*(1f-width)*.25f;
+        float uvY=(1f-height)*.5f+Mathf.Sin(t*.10f+.8f)*(1f-height)*.25f;
+        GUI.DrawTextureWithTexCoords(new Rect(0,0,W,H),menuBackdrop,new Rect(x,uvY,width,height));
+    }
     void OnGUI(){
         var safe=Screen.safeArea;
         GUI.matrix=Matrix4x4.TRS(new(safe.xMin,Screen.height-safe.yMax,0),Quaternion.identity,Vector3.one*scale);
         float mid=W/2;
         if(!playing){
-            if(menuLanding){
-                if(!menuBackdrop)menuBackdrop=Resources.Load<Texture2D>("MenuBackdrop");
-                if(menuBackdrop){
-                    // Deslocar as UVs mantém o retângulo fixo e evita saltos de pixels no IMGUI.
-                    float t=Time.unscaledTime;
-                    float imageAspect=(float)menuBackdrop.width/menuBackdrop.height;
-                    float screenAspect=W/H;
-                    float width=(imageAspect>screenAspect?screenAspect/imageAspect:1f)*.98f;
-                    float height=(imageAspect>screenAspect?1f:imageAspect/screenAspect)*.98f;
-                    float x=(1f-width)*.5f+Mathf.Sin(t*.12f)*(1f-width)*.25f;
-                    float uvY=(1f-height)*.5f+Mathf.Sin(t*.10f+.8f)*(1f-height)*.25f;
-                    GUI.DrawTextureWithTexCoords(new Rect(0,0,W,H),menuBackdrop,new Rect(x,uvY,width,height));
-                }
+            if(menuPage==MenuPage.Landing){
+                DrawMenuBackdrop();
                 Panel(new(0,0,W,78),new Color(.015f,.025f,.035f,.77f));
                 Panel(new(0,H-84,W,84),new Color(.015f,.025f,.035f,.73f));
                 Panel(new(60,H*.27f,7,H*.38f),amber);
@@ -194,17 +197,38 @@ public partial class Match {
                 Text(new(79,H*.32f,660,113),"WARGRID",76,Color.white,true);
                 Text(new(84,H*.46f,530,50),"ALTO DA BOLA",31,Color.white,true);
                 Text(new(84,H*.53f,570,38),"DISPUTE CADA CONEXÃO.",20,Color.white,true);
-                if(Button(new(84,H*.63f,410,77),"JOGAR AGORA    »",true,30))menuLanding=false;
-                Text(new(84,H*.63f+86,410,31),"TREINO LOCAL   •   CONFIGURE A PARTIDA",15,Color.white,true);
+                if(Button(new(84,H*.63f,410,77),"JOGAR AGORA    »",true,30))menuPage=MenuPage.Modes;
+                Text(new(84,H*.63f+86,410,31),"ESCOLHA UM MODO DE JOGO",15,Color.white,true);
                 Text(new(55,H-70,600,56),"WARGRID  ///  ALTO DA BOLA",18,Color.white,true);
                 Text(new(W-425,H-70,390,56),"ENTRE NO CAMPO. CONTROLE O CORE.",16,amber);
+                return;
+            }
+            if(menuPage==MenuPage.Modes){
+                DrawMenuBackdrop();
+                Panel(new(0,0,W,H),new Color(.015f,.025f,.035f,.55f));
+                Panel(new(0,0,W,78),ink);
+                Text(new(52,0,620,78),"WARGRID  ///  MODOS DE JOGO",30,Color.white,true);
+                if(Button(new(W-170,22,120,36),"VOLTAR",false,16))menuPage=MenuPage.Landing;
+                Text(new(80,120,W-160,58),"ESCOLHA SUA PARTIDA",42,Color.white,true);
+                Text(new(80,178,W-160,34),"ALTO DA BOLA  /  RIO DE JANEIRO",19,amber,true);
+                Panel(new(80,252,530,300),ink);Panel(new(80,252,530,5),amber);
+                Text(new(108,276,475,43),"TREINO LOCAL",30,Color.white,true);
+                Text(new(108,325,475,70),"Pratique com bots e ajuste a dificuldade.",18,Color.white,true);
+                Text(new(108,401,475,28),"SOLO  •  DISPONÍVEL",16,cyan,true);
+                if(Button(new(108,461,470,62),"CONFIGURAR TREINO    »",true,22))menuPage=MenuPage.Training;
+                Panel(new(630,252,570,300),ink);Panel(new(630,252,570,5),cyan);
+                Text(new(658,276,510,43),"MULTIPLAYER",30,Color.white,true);
+                Text(new(658,325,510,70),"Salas online por código para 2 jogadores.",18,Color.white,true);
+                Text(new(658,401,510,28),"EM DESENVOLVIMENTO  •  CONEXÃO INDISPONÍVEL",16,amber,true);
+                Panel(new(658,461,510,62),steel);
+                Text(new(658,461,510,62),"LOBBY ONLINE EM BREVE",21,Color.white,true);
                 return;
             }
             Panel(new(0,0,W,H),new Color(.015f,.025f,.035f,.18f));
             Panel(new(0,0,W,78),ink);Panel(new(0,78,W,2),steel);
             Panel(new(42,19,7,39),amber);
             Text(new(65,0,350,78),"WARGRID  ///",37,Color.white,true);
-            if(Button(new(W-405,24,104,30),"INÍCIO",true,16))menuLanding=true;
+            if(Button(new(W-405,24,104,30),"MODOS",true,16))menuPage=MenuPage.Modes;
             Text(new(W-286,0,266,78),"TREINO LOCAL  /  CORE WAR",17,Color.white);
             float y=(H-552)/2+48;
             Panel(new(44,y,505,552),ink);Panel(new(44,y,505,5),amber);
