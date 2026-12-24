@@ -15,11 +15,24 @@ public sealed class Morro {
     readonly Mesh cube;
     readonly System.Random rnd=new(227);
     readonly string[] colors={"C57553","C69268","EBCE9C","CB7447","65A4A1","D9973E","A05F4E","AAC3BB","E6AC78","9DADA6","D67A63"};
+    static Texture2D plaster;
+    static Texture2D coverWood;
     public Material Paint(string hex){
         if(materials.TryGetValue(hex,out var m))return m;
         m=new Material(Shader.Find("Universal Render Pipeline/Lit")??Shader.Find("Standard"));
-        ColorUtility.TryParseHtmlString("#"+hex,out var color);
+        bool house=hex.StartsWith("H"),wood=hex.StartsWith("W");
+        ColorUtility.TryParseHtmlString("#"+(house||wood?hex.Substring(1):hex),out var color);
         m.color=color;m.SetFloat("_Smoothness",.04f);m.SetFloat("_Glossiness",.05f);m.enableInstancing=true;
+        if(house){
+            if(plaster==null)plaster=Resources.Load<Texture2D>("HousePlaster");
+            m.mainTexture=plaster;
+            m.mainTextureScale=new Vector2(2,2);
+        }
+        if(wood){
+            if(coverWood==null)coverWood=Resources.Load<Texture2D>("CoverWood");
+            m.color=color*1.7f;
+            m.mainTexture=coverWood;
+        }
         materials[hex]=m;return m;
     }
     public Transform Part(Transform parent,Vector3 p,Vector3 size,string color,PrimitiveType type=PrimitiveType.Cube){
@@ -38,7 +51,7 @@ public sealed class Morro {
     void House(float x,float z,float w,float d,int floors,float y=0,bool distant=false){
         float h=floors*3;
         var p=new Vector3(x,y,z);
-        string facade=colors[rnd.Next(colors.Length)];
+        string facade="H"+colors[rnd.Next(colors.Length)];
         bool rooftopTank=rnd.Next(3)!=0;
         int front=z>0?-1:1;
         if(distant){
@@ -142,8 +155,12 @@ public sealed class Morro {
                 House(12*s,49*k,14,12,2);
                 for(int i=0;i<3;i++)Block(new(s*(23+i),.24f*(i+1),k*23),new(1,.48f*(i+1),8),"BCA68D",true);
                 foreach(int x in new[]{8,37,57}){
-                    Block(new(s*x,.68f,k*32),new(4,1.36f,1.5f),"745743",true);
+                    Block(new(s*x,.68f,k*32),new(4,1.36f,1.5f),"W745743",true);
                     Block(new(s*x,1.27f,k*32),new(4.04f,.14f,1.55f),"EFA62F");
+                    for(int edge=-1;edge<=1;edge+=2){
+                        Block(new(s*x+edge*1.78f,.69f,k*32+edge*.77f),new(.09f,1.25f,.08f),"49433D");
+                        Block(new(s*x+edge*1.92f,.69f,k*32),new(.08f,1.25f,1.54f),"49433D");
+                    }
                 }
             }
             Block(new(s*82,2,0),new(1,4,164),"BC8C69",true);
