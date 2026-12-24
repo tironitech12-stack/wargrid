@@ -177,14 +177,15 @@ public partial class Match {
             if(menuLanding){
                 if(!menuBackdrop)menuBackdrop=Resources.Load<Texture2D>("MenuBackdrop");
                 if(menuBackdrop){
-                    // Um movimento lento na arte dá vida ao menu sem deslocar os controles.
+                    // Deslocar as UVs mantém o retângulo fixo e evita saltos de pixels no IMGUI.
                     float t=Time.unscaledTime;
-                    float border=W*.045f;
-                    float driftX=Mathf.Sin(t*.22f)*border*.55f;
-                    float driftY=Mathf.Sin(t*.17f+.8f)*border*.24f;
-                    GUI.BeginGroup(new Rect(0,0,W,H));
-                    GUI.DrawTexture(new Rect(-border+driftX,-border+driftY,W+border*2,H+border*2),menuBackdrop,ScaleMode.ScaleAndCrop);
-                    GUI.EndGroup();
+                    float imageAspect=(float)menuBackdrop.width/menuBackdrop.height;
+                    float screenAspect=W/H;
+                    float width=(imageAspect>screenAspect?screenAspect/imageAspect:1f)*.98f;
+                    float height=(imageAspect>screenAspect?1f:imageAspect/screenAspect)*.98f;
+                    float x=(1f-width)*.5f+Mathf.Sin(t*.12f)*(1f-width)*.25f;
+                    float y=(1f-height)*.5f+Mathf.Sin(t*.10f+.8f)*(1f-height)*.25f;
+                    GUI.DrawTextureWithTexCoords(new Rect(0,0,W,H),menuBackdrop,new Rect(x,y,width,height));
                 }
                 Panel(new(0,0,W,78),new Color(.015f,.025f,.035f,.77f));
                 Panel(new(0,H-84,W,84),new Color(.015f,.025f,.035f,.73f));
