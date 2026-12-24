@@ -5,7 +5,7 @@ namespace Wargrid {
 public partial class Match {
     static readonly Color amber=new(1,.66f,.085f), ink=new(.043f,.072f,.096f,.94f),steel=new(.13f,.19f,.23f,.94f),cyan=new(.28f,.84f,1),green=new(.54f,.92f,.44f);
     bool interact,redDotActive;
-    enum MenuPage { Landing, Modes, Training }
+    enum MenuPage { Landing, Modes, Training, Lobby }
     MenuPage menuPage=MenuPage.Landing;
     Texture2D menuBackdrop;
     const float AimFov=43f, RedDotMagnification=2f;
@@ -219,9 +219,34 @@ public partial class Match {
                 Panel(new(630,252,570,300),ink);Panel(new(630,252,570,5),cyan);
                 Text(new(658,276,510,43),"MULTIPLAYER",30,Color.white,true);
                 Text(new(658,325,510,70),"Salas online por código para 2 jogadores.",18,Color.white,true);
-                Text(new(658,401,510,28),"EM DESENVOLVIMENTO  •  CONEXÃO INDISPONÍVEL",16,amber,true);
-                Panel(new(658,461,510,62),steel);
-                Text(new(658,461,510,62),"LOBBY ONLINE EM BREVE",21,Color.white,true);
+                Text(new(658,401,510,28),"2 JOGADORES  •  SALA POR CÓDIGO",16,amber,true);
+                if(Button(new(658,461,510,62),"ABRIR LOBBY    »",true,22))menuPage=MenuPage.Lobby;
+                return;
+            }
+            if(menuPage==MenuPage.Lobby){
+                DrawMenuBackdrop();
+                Panel(new(0,0,W,H),new Color(.015f,.025f,.035f,.7f));
+                Panel(new(0,0,W,78),ink);
+                Text(new(52,0,650,78),"WARGRID  ///  LOBBY ONLINE",30,Color.white,true);
+                if(Button(new(W-170,22,120,36),"VOLTAR",false,16))LeaveLobby();
+                Panel(new(80,118,W-160,505),ink);Panel(new(80,118,W-160,5),cyan);
+                Text(new(112,143,W-220,45),"SALA PRIVADA  /  2 JOGADORES",30,Color.white,true);
+                Text(new(112,190,W-220,32),"ALTO DA BOLA  •  CONEXÃO VIA UNITY RELAY",17,cyan,true);
+                if(lobbySession==null){
+                    Text(new(112,251,480,35),"CRIAR SALA",23,amber,true);
+                    Text(new(112,291,480,48),"Convide um amigo usando o código gerado.",17,Color.white,true);
+                    if(!lobbyBusy&&Button(new(112,360,445,63),"CRIAR SALA    »",true,22))CreateLobby();
+                    Text(new(638,251,480,35),"ENTRAR NA SALA",23,amber,true);
+                    lobbyCodeInput=GUI.TextField(new Rect(638,299,445,45),lobbyCodeInput,12).ToUpperInvariant();
+                    if(!lobbyBusy&&Button(new(638,360,445,63),"ENTRAR COM CÓDIGO    »",true,22))JoinLobby();
+                }else{
+                    Text(new(112,255,550,40),lobbyHost?"SUA SALA ESTÁ ABERTA":"VOCÊ ENTROU NA SALA",25,amber,true);
+                    Text(new(112,315,550,60),"CÓDIGO:  "+LobbyCode,29,Color.white,true);
+                    Text(new(638,315,440,60),LobbyPlayers+" / 2 JOGADORES",23,cyan,true);
+                    Text(new(112,405,950,48),"Partida em rede ainda em desenvolvimento. Não inicie o treino local como multiplayer.",17,Color.white,true);
+                    if(!lobbyBusy&&Button(new(112,478,445,60),"SAIR DA SALA",false,19))LeaveLobby();
+                }
+                Text(new(112,562,W-225,42),lobbyMessage,16,Color.white,true);
                 return;
             }
             Panel(new(0,0,W,H),new Color(.015f,.025f,.035f,.18f));
