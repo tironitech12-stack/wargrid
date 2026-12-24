@@ -5,6 +5,8 @@ namespace Wargrid {
 public partial class Match {
     static readonly Color amber=new(1,.66f,.085f), ink=new(.043f,.072f,.096f,.94f),steel=new(.13f,.19f,.23f,.94f),cyan=new(.28f,.84f,1),green=new(.54f,.92f,.44f);
     bool interact,redDotActive;
+    bool menuLanding=true;
+    Texture2D menuBackdrop;
     const float AimFov=43f, RedDotMagnification=2f;
     const int RedDotAction=12;
     Vector2 stick;
@@ -172,36 +174,64 @@ public partial class Match {
         GUI.matrix=Matrix4x4.TRS(new(safe.xMin,Screen.height-safe.yMax,0),Quaternion.identity,Vector3.one*scale);
         float mid=W/2;
         if(!playing){
-            Panel(new(0,0,W,86),ink);Panel(new(42,24,9,38),amber);
-            Text(new(65,0,410,86),"WARGRID  ///",39,Color.white,true);
-            Text(new(W-370,0,350,86),"TREINO     /     CORE WAR",21,amber);
-            float y=(H-590)/2+43;
-            Panel(new(44,y,503,590),ink);Panel(new(44,y,503,5),amber);
-            Text(new(76,y+14,440,30),"01     /     RIO DE JANEIRO",19,amber,true);
-            Text(new(76,y+40,440,59),"ALTO DA BOLA",44,Color.white,true);
-            Text(new(76,y+103,440,26),"ESCOLHA SEU AVATAR",17,cyan,true);
+            if(menuLanding){
+                if(!menuBackdrop)menuBackdrop=Resources.Load<Texture2D>("MenuBackdrop");
+                if(menuBackdrop)GUI.DrawTexture(new Rect(0,0,W,H),menuBackdrop,ScaleMode.ScaleAndCrop);
+                Panel(new(0,0,W,78),new Color(.015f,.025f,.035f,.77f));
+                Panel(new(0,H-84,W,84),new Color(.015f,.025f,.035f,.73f));
+                Panel(new(60,H*.27f,7,H*.38f),amber);
+                Text(new(83,H*.27f,560,38),"RIO DE JANEIRO   /   CORE WAR",21,amber,true);
+                Text(new(79,H*.32f,660,113),"WARGRID",76,Color.white,true);
+                Text(new(84,H*.46f,530,50),"ALTO DA BOLA",31,Color.white,true);
+                Text(new(84,H*.53f,570,38),"DISPUTE CADA CONEXÃO.",20,Color.white,true);
+                if(Button(new(84,H*.63f,410,77),"JOGAR AGORA    »",true,30))menuLanding=false;
+                Text(new(84,H*.63f+86,410,31),"TREINO LOCAL   •   CONFIGURE A PARTIDA",15,Color.white,true);
+                Text(new(55,H-70,600,56),"WARGRID  ///  ALTO DA BOLA",18,Color.white,true);
+                Text(new(W-425,H-70,390,56),"ENTRE NO CAMPO. CONTROLE O CORE.",16,amber);
+                return;
+            }
+            Panel(new(0,0,W,H),new Color(.015f,.025f,.035f,.18f));
+            Panel(new(0,0,W,78),ink);Panel(new(0,78,W,2),steel);
+            Panel(new(42,19,7,39),amber);
+            Text(new(65,0,350,78),"WARGRID  ///",37,Color.white,true);
+            if(Button(new(W-405,24,104,30),"INÍCIO",true,16))menuLanding=true;
+            Text(new(W-286,0,266,78),"TREINO LOCAL  /  CORE WAR",17,Color.white);
+            float y=(H-552)/2+48;
+            Panel(new(44,y,505,552),ink);Panel(new(44,y,505,5),amber);
+            Text(new(76,y+15,435,27),"01  /  RIO DE JANEIRO     •     TREINO LOCAL",16,amber,true);
+            Text(new(76,y+42,435,55),"ALTO DA BOLA",42,Color.white,true);
+            Panel(new(76,y+104,437,2),steel);
+            Text(new(76,y+112,437,25),"01    ESCOLHA SEU OPERADOR",16,cyan,true);
             int team=avatarTeam;
-            if(Button(new(76,y+136,214,53),"POLICIAL  /  AZUL",team==0,18))team=0;
+            if(Button(new(76,y+143,214,49),"POLICIAL  /  AZUL",team==0,17))team=0;
             if(rubroVisualPrefab){
-                if(Button(new(299,y+136,214,53),"RUBRO",team==1,18))team=1;
-            }else Text(new(299,y+136,214,53),"RUBRO INDISPONÍVEL",15,Color.white);
+                if(Button(new(299,y+143,214,49),"RUBRO",team==1,17))team=1;
+            }else{
+                Panel(new(299,y+143,214,49),steel);
+                Text(new(299,y+143,214,49),"RUBRO INDISPONÍVEL",14,Color.white);
+            }
             if(team!=avatarTeam){avatarTeam=team;PlayerPrefs.SetInt(AvatarTeamKey,team);}
-            Text(new(76,y+203,440,36),"BOTS     /     INCLUINDO ALIADOS",17,cyan,true);
-            if(Button(new(76,y+245,66,60),"−"))bots=Mathf.Max(0,bots-1);
-            if(Button(new(447,y+245,66,60),"+"))bots=Mathf.Min(31,bots+1);
-            Text(new(150,y+238,290,48),bots+" BOTS",28,Color.white);
+            Panel(new(76,y+205,437,1),steel);
+            Text(new(76,y+211,437,27),"02    TAMANHO DA EQUIPE",16,cyan,true);
+            if(Button(new(76,y+241,61,48),"−"))bots=Mathf.Max(0,bots-1);
+            if(Button(new(452,y+241,61,48),"+"))bots=Mathf.Min(31,bots+1);
+            Text(new(146,y+238,295,46),bots+" BOTS",27,Color.white);
             int allies=1+bots/2,enemies=(bots+1)/2;
-            Text(new(149,y+280,294,24),(team==0?allies:enemies)+" AZUL    ×    "+(team==1?allies:enemies)+" RUBRO",15,amber);
+            Text(new(146,y+279,295,20),(team==0?allies:enemies)+" AZUL    ×    "+(team==1?allies:enemies)+" RUBRO",14,amber);
             for(int i=0;i<5;i++){
                 int n=(1<<(i+1))-1;
-                if(Button(new(76+i*89,y+318,81,39),((n+1)/2)+" × "+((n+1)/2),bots==n,16))bots=n;
+                if(Button(new(76+i*89,y+306,81,34),((n+1)/2)+" × "+((n+1)/2),bots==n,15))bots=n;
             }
-            Text(new(76,y+367,432,33),"DIFICULDADE",17,cyan,true);
-            for(int i=0;i<3;i++)if(Button(new(76+i*148,y+406,141,53),Difficulty[i],level==i,17))level=i;
-            if(Button(new(76,y+484,437,74),"INICIAR TREINO   »",true,28))Begin(bots,level);
-            Panel(new(W-546,H-133,507,96),ink);
-            Text(new(W-528,H-127,475,41),"CAMPO  ›  2 TERMINAIS  ›  CENTRAL",22,amber);
-            Text(new(W-528,H-89,475,39),"Capture o CORE e defenda cada conexão.",18,Color.white);
+            Panel(new(76,y+352,437,1),steel);
+            Text(new(76,y+357,437,27),"03    DIFICULDADE",16,cyan,true);
+            for(int i=0;i<3;i++)if(Button(new(76+i*148,y+390,141,45),Difficulty[i],level==i,16))level=i;
+            if(Button(new(76,y+456,437,70),"INICIAR TREINO    »",true,27))Begin(bots,level);
+            Panel(new(W-537,H-253,498,199),ink);Panel(new(W-537,H-253,5,199),amber);
+            Text(new(W-507,H-237,455,24),"BRIEFING  /  ALTO DA BOLA",16,amber,true);
+            Text(new(W-507,H-207,455,47),"CAPTURE O CORE",28,Color.white,true);
+            Panel(new(W-507,H-155,453,1),steel);
+            Text(new(W-507,H-145,455,31),"CAMPO   ›   2 TERMINAIS   ›   CENTRAL",17,cyan,true);
+            Text(new(W-507,H-103,455,34),"Defenda cada conexão para vencer.",17,Color.white,true);
             return;
         }
         if(paused||rules.ended){
