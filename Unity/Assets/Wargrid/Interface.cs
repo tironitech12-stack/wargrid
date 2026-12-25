@@ -5,6 +5,9 @@ namespace Wargrid {
 public partial class Match {
     static readonly Color amber=new(1,.66f,.085f), ink=new(.043f,.072f,.096f,.94f),steel=new(.13f,.19f,.23f,.94f),cyan=new(.28f,.84f,1),green=new(.54f,.92f,.44f);
     bool interact,redDotActive;
+    enum MenuPage { Landing, Modes, Training, Lobby }
+    MenuPage menuPage=MenuPage.Landing;
+    Texture2D menuBackdrop;
     const float AimFov=43f, RedDotMagnification=2f;
     const int RedDotAction=12;
     Vector2 stick;
@@ -167,41 +170,127 @@ public partial class Match {
         bool press=GUI.Button(r,GUIContent.none,GUIStyle.none);
         Panel(r,hot?amber:steel);Text(r,s,size,hot?ink:Color.white);return press;
     }
+    void DrawMenuBackdrop(){
+        if(!menuBackdrop)menuBackdrop=Resources.Load<Texture2D>("MenuBackdrop");
+        if(!menuBackdrop)return;
+        // Deslocar as UVs mantém o retângulo fixo e evita saltos de pixels no IMGUI.
+        float t=Time.unscaledTime;
+        float imageAspect=(float)menuBackdrop.width/menuBackdrop.height;
+        float screenAspect=W/H;
+        float width=(imageAspect>screenAspect?screenAspect/imageAspect:1f)*.98f;
+        float height=(imageAspect>screenAspect?1f:imageAspect/screenAspect)*.98f;
+        float x=(1f-width)*.5f+Mathf.Sin(t*.12f)*(1f-width)*.25f;
+        float uvY=(1f-height)*.5f+Mathf.Sin(t*.10f+.8f)*(1f-height)*.25f;
+        GUI.DrawTextureWithTexCoords(new Rect(0,0,W,H),menuBackdrop,new Rect(x,uvY,width,height));
+    }
     void OnGUI(){
         var safe=Screen.safeArea;
         GUI.matrix=Matrix4x4.TRS(new(safe.xMin,Screen.height-safe.yMax,0),Quaternion.identity,Vector3.one*scale);
         float mid=W/2;
         if(!playing){
-            Panel(new(0,0,W,86),ink);Panel(new(42,24,9,38),amber);
-            Text(new(65,0,410,86),"WARGRID  ///",39,Color.white,true);
-            Text(new(W-370,0,350,86),"TREINO     /     CORE WAR",21,amber);
-            float y=(H-590)/2+43;
-            Panel(new(44,y,503,590),ink);Panel(new(44,y,503,5),amber);
-            Text(new(76,y+14,440,30),"01     /     RIO DE JANEIRO",19,amber,true);
-            Text(new(76,y+40,440,59),"ALTO DA BOLA",44,Color.white,true);
-            Text(new(76,y+103,440,26),"ESCOLHA SEU AVATAR",17,cyan,true);
+            if(menuPage==MenuPage.Landing){
+                DrawMenuBackdrop();
+                Panel(new(0,0,W,78),new Color(.015f,.025f,.035f,.77f));
+                Panel(new(0,H-84,W,84),new Color(.015f,.025f,.035f,.73f));
+                Panel(new(60,H*.27f,7,H*.38f),amber);
+                Text(new(83,H*.27f,560,38),"RIO DE JANEIRO   /   CORE WAR",21,amber,true);
+                Text(new(79,H*.32f,660,113),"WARGRID",76,Color.white,true);
+                Text(new(84,H*.46f,530,50),"ALTO DA BOLA",31,Color.white,true);
+                Text(new(84,H*.53f,570,38),"DISPUTE CADA CONEXÃO.",20,Color.white,true);
+                if(Button(new(84,H*.63f,410,77),"JOGAR AGORA    »",true,30))menuPage=MenuPage.Modes;
+                Text(new(84,H*.63f+86,410,31),"ESCOLHA UM MODO DE JOGO",15,Color.white,true);
+                Text(new(55,H-70,600,56),"WARGRID  ///  ALTO DA BOLA",18,Color.white,true);
+                Text(new(W-425,H-70,390,56),"ENTRE NO CAMPO. CONTROLE O CORE.",16,amber);
+                return;
+            }
+            if(menuPage==MenuPage.Modes){
+                DrawMenuBackdrop();
+                Panel(new(0,0,W,H),new Color(.015f,.025f,.035f,.55f));
+                Panel(new(0,0,W,78),ink);
+                Text(new(52,0,620,78),"WARGRID  ///  MODOS DE JOGO",30,Color.white,true);
+                if(Button(new(W-170,22,120,36),"VOLTAR",false,16))menuPage=MenuPage.Landing;
+                Text(new(80,120,W-160,58),"ESCOLHA SUA PARTIDA",42,Color.white,true);
+                Text(new(80,178,W-160,34),"ALTO DA BOLA  /  RIO DE JANEIRO",19,amber,true);
+                Panel(new(80,252,530,300),ink);Panel(new(80,252,530,5),amber);
+                Text(new(108,276,475,43),"TREINO LOCAL",30,Color.white,true);
+                Text(new(108,325,475,70),"Pratique com bots e ajuste a dificuldade.",18,Color.white,true);
+                Text(new(108,401,475,28),"SOLO  •  DISPONÍVEL",16,cyan,true);
+                if(Button(new(108,461,470,62),"CONFIGURAR TREINO    »",true,22))menuPage=MenuPage.Training;
+                Panel(new(630,252,570,300),ink);Panel(new(630,252,570,5),cyan);
+                Text(new(658,276,510,43),"MULTIPLAYER",30,Color.white,true);
+                Text(new(658,325,510,70),"Salas online por código para 2 jogadores.",18,Color.white,true);
+                Text(new(658,401,510,28),"2 JOGADORES  •  SALA POR CÓDIGO",16,amber,true);
+                if(Button(new(658,461,510,62),"ABRIR LOBBY    »",true,22))menuPage=MenuPage.Lobby;
+                return;
+            }
+            if(menuPage==MenuPage.Lobby){
+                DrawMenuBackdrop();
+                Panel(new(0,0,W,H),new Color(.015f,.025f,.035f,.7f));
+                Panel(new(0,0,W,78),ink);
+                Text(new(52,0,650,78),"WARGRID  ///  LOBBY ONLINE",30,Color.white,true);
+                if(Button(new(W-170,22,120,36),"VOLTAR",false,16))LeaveLobby();
+                Panel(new(80,118,W-160,505),ink);Panel(new(80,118,W-160,5),cyan);
+                Text(new(112,143,W-220,45),"SALA PRIVADA  /  2 JOGADORES",30,Color.white,true);
+                Text(new(112,190,W-220,32),"ALTO DA BOLA  •  CONEXÃO VIA UNITY RELAY",17,cyan,true);
+                if(lobbySession==null){
+                    Text(new(112,251,480,35),"CRIAR SALA",23,amber,true);
+                    Text(new(112,291,480,48),"Convide um amigo usando o código gerado.",17,Color.white,true);
+                    if(!lobbyBusy&&Button(new(112,360,445,63),"CRIAR SALA    »",true,22))CreateLobby();
+                    Text(new(638,251,480,35),"ENTRAR NA SALA",23,amber,true);
+                    lobbyCodeInput=GUI.TextField(new Rect(638,299,445,45),lobbyCodeInput,12).ToUpperInvariant();
+                    if(!lobbyBusy&&Button(new(638,360,445,63),"ENTRAR COM CÓDIGO    »",true,22))JoinLobby();
+                }else{
+                    Text(new(112,255,550,40),lobbyHost?"SUA SALA ESTÁ ABERTA":"VOCÊ ENTROU NA SALA",25,amber,true);
+                    Text(new(112,315,550,60),"CÓDIGO:  "+LobbyCode,29,Color.white,true);
+                    Text(new(638,315,440,60),LobbyPlayers+" / 2 JOGADORES",23,cyan,true);
+                    Text(new(112,405,950,48),"Partida em rede ainda em desenvolvimento. Não inicie o treino local como multiplayer.",17,Color.white,true);
+                    if(!lobbyBusy&&Button(new(112,478,445,60),"SAIR DA SALA",false,19))LeaveLobby();
+                }
+                Text(new(112,562,W-225,42),lobbyMessage,16,Color.white,true);
+                return;
+            }
+            Panel(new(0,0,W,H),new Color(.015f,.025f,.035f,.18f));
+            Panel(new(0,0,W,78),ink);Panel(new(0,78,W,2),steel);
+            Panel(new(42,19,7,39),amber);
+            Text(new(65,0,350,78),"WARGRID  ///",37,Color.white,true);
+            if(Button(new(W-405,24,104,30),"MODOS",true,16))menuPage=MenuPage.Modes;
+            Text(new(W-286,0,266,78),"TREINO LOCAL  /  CORE WAR",17,Color.white);
+            float y=(H-552)/2+48;
+            Panel(new(44,y,505,552),ink);Panel(new(44,y,505,5),amber);
+            Text(new(76,y+15,435,27),"01  /  RIO DE JANEIRO     •     TREINO LOCAL",16,amber,true);
+            Text(new(76,y+42,435,55),"ALTO DA BOLA",42,Color.white,true);
+            Panel(new(76,y+104,437,2),steel);
+            Text(new(76,y+112,437,25),"01    ESCOLHA SEU OPERADOR",16,cyan,true);
             int team=avatarTeam;
-            if(Button(new(76,y+136,214,53),"POLICIAL  /  AZUL",team==0,18))team=0;
+            if(Button(new(76,y+143,214,49),"POLICIAL  /  AZUL",team==0,17))team=0;
             if(rubroVisualPrefab){
-                if(Button(new(299,y+136,214,53),"RUBRO",team==1,18))team=1;
-            }else Text(new(299,y+136,214,53),"RUBRO INDISPONÍVEL",15,Color.white);
+                if(Button(new(299,y+143,214,49),"RUBRO",team==1,17))team=1;
+            }else{
+                Panel(new(299,y+143,214,49),steel);
+                Text(new(299,y+143,214,49),"RUBRO INDISPONÍVEL",14,Color.white);
+            }
             if(team!=avatarTeam){avatarTeam=team;PlayerPrefs.SetInt(AvatarTeamKey,team);}
-            Text(new(76,y+203,440,36),"BOTS     /     INCLUINDO ALIADOS",17,cyan,true);
-            if(Button(new(76,y+245,66,60),"−"))bots=Mathf.Max(0,bots-1);
-            if(Button(new(447,y+245,66,60),"+"))bots=Mathf.Min(31,bots+1);
-            Text(new(150,y+238,290,48),bots+" BOTS",28,Color.white);
+            Panel(new(76,y+205,437,1),steel);
+            Text(new(76,y+211,437,27),"02    TAMANHO DA EQUIPE",16,cyan,true);
+            if(Button(new(76,y+241,61,48),"−"))bots=Mathf.Max(0,bots-1);
+            if(Button(new(452,y+241,61,48),"+"))bots=Mathf.Min(31,bots+1);
+            Text(new(146,y+238,295,46),bots+" BOTS",27,Color.white);
             int allies=1+bots/2,enemies=(bots+1)/2;
-            Text(new(149,y+280,294,24),(team==0?allies:enemies)+" AZUL    ×    "+(team==1?allies:enemies)+" RUBRO",15,amber);
+            Text(new(146,y+279,295,20),(team==0?allies:enemies)+" AZUL    ×    "+(team==1?allies:enemies)+" RUBRO",14,amber);
             for(int i=0;i<5;i++){
                 int n=(1<<(i+1))-1;
-                if(Button(new(76+i*89,y+318,81,39),((n+1)/2)+" × "+((n+1)/2),bots==n,16))bots=n;
+                if(Button(new(76+i*89,y+306,81,34),((n+1)/2)+" × "+((n+1)/2),bots==n,15))bots=n;
             }
-            Text(new(76,y+367,432,33),"DIFICULDADE",17,cyan,true);
-            for(int i=0;i<3;i++)if(Button(new(76+i*148,y+406,141,53),Difficulty[i],level==i,17))level=i;
-            if(Button(new(76,y+484,437,74),"INICIAR TREINO   »",true,28))Begin(bots,level);
-            Panel(new(W-546,H-133,507,96),ink);
-            Text(new(W-528,H-127,475,41),"CAMPO  ›  2 TERMINAIS  ›  CENTRAL",22,amber);
-            Text(new(W-528,H-89,475,39),"Capture o CORE e defenda cada conexão.",18,Color.white);
+            Panel(new(76,y+352,437,1),steel);
+            Text(new(76,y+357,437,27),"03    DIFICULDADE",16,cyan,true);
+            for(int i=0;i<3;i++)if(Button(new(76+i*148,y+390,141,45),Difficulty[i],level==i,16))level=i;
+            if(Button(new(76,y+456,437,70),"INICIAR TREINO    »",true,27))Begin(bots,level);
+            Panel(new(W-537,H-253,498,199),ink);Panel(new(W-537,H-253,5,199),amber);
+            Text(new(W-507,H-237,455,24),"BRIEFING  /  ALTO DA BOLA",16,amber,true);
+            Text(new(W-507,H-207,455,47),"CAPTURE O CORE",28,Color.white,true);
+            Panel(new(W-507,H-155,453,1),steel);
+            Text(new(W-507,H-145,455,31),"CAMPO   ›   2 TERMINAIS   ›   CENTRAL",17,cyan,true);
+            Text(new(W-507,H-103,455,34),"Defenda cada conexão para vencer.",17,Color.white,true);
             return;
         }
         if(paused||rules.ended){
