@@ -1,0 +1,12 @@
+{
+    "asset": "1cfaa11a2a0460b4592161517d42b570",
+    "fileName": "01a2a1cb-4f96-70d2-801a-a22dd2d95fbf.fbx",
+    "prompt": "A seamless in-place crouched idle loop for a stylized humanoid game character. START ALREADY CROUCHED and remain crouched through the end. Both feet planted, bend knees and hips naturally, hips lowered to a stable half squat, torso leaning subtly forward, hands relaxed in front. Only subtle breathing. Fixed heading, no stepping, no kneeling, no standing up, no props. Matching first and last poses.",
+    "negativePrompt": "",
+    "model": "uthana-text-to-motion-3",
+    "modelName": "Uthana Text to Motion 3.0",
+    "customSeed": 1188242089,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "isTrimmed": false
+}

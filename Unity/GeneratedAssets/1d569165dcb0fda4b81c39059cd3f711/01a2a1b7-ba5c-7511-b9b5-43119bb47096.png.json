@@ -1,0 +1,41 @@
+{
+    "asset": "1d569165dcb0fda4b81c39059cd3f711",
+    "fileName": "01a2a1b7-ba5c-7511-b9b5-43119bb47096.png",
+    "prompt": "Create ONE full-body orthographic view of the attached exact same fictional Wargrid operator, seen directly from the CHARACTER'S LEFT side, with nose and boot toes pointing to screen LEFT and backpack to screen RIGHT. Perfect 90-degree profile, not three-quarter; camera at left shoulder height looking along the axis of the straight horizontal T-pose arms, so the near arm is strongly foreshortened pointing toward camera and the far arm is hidden or occluded; do not lower or bend arms. Feet aligned in depth. Match same scale/head/body proportions, olive faceted helmet and uniform, charcoal body armor, graphite boots, gloves and knee pads. Right-thigh strapped pouch is on far side so not prominent; keep the olive side pocket on the near thigh. Reveal the shallow silhouette of a compact charcoal beveled rectangular tactical backpack with two stacked low-profile compartments, amber emblem on back only. Head to toes visible. Single character, no weapons, no text, no ground plane, no shadow. True transparent alpha background; do not draw checkerboard.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": [
+            {
+                "doodleReferenceType": 7,
+                "doodle": [],
+                "label": "Image",
+                "strength": 0.25,
+                "invertStrength": false,
+                "assetReferenceGuid": "970dbd994f8a17d43bcfdbaed6c3e1fb",
+                "unlabeledIndex": -1
+            }
+        ]
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}

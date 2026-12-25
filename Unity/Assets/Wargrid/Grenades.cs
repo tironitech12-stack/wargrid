@@ -63,8 +63,9 @@ public partial class Match {
         return (a+ab*Mathf.Clamp01(Vector3.Dot(center-a,ab)/Mathf.Max(.0001f,ab.sqrMagnitude))-center).sqrMagnitude<radius*radius;
     }
     const float SmokeDuration=20f, SmokeRadiusScale=1.3f, SmokeOffsetY=1.6f;
+    static float SmokeRadius(Grenade g)=>SmokeRadiusScale*Mathf.Min(5f,Mathf.Min(g.age*8f,g.life*4f));
     bool Smoky(Vector3 a,Vector3 b){
-        foreach(var g in effects)if(g.type==0&&g.wisps!=null&&Crosses(a,b,g.p+Vector3.up*SmokeOffsetY,SmokeRadiusScale*Mathf.Min(5,g.age*8,g.life*4)))return true;
+        foreach(var g in effects)if(g.type==0&&g.wisps!=null&&Crosses(a,b,g.p+Vector3.up*SmokeOffsetY,SmokeRadius(g)))return true;
         return false;
     }
     const float FireDuration=20f, FireDamageInterval=.25f, FireRadiusScale=1.2f;
@@ -336,6 +337,37 @@ public partial class Match {
         }
         if(g.burstLight)g.burstLight.intensity=3f*Mathf.Clamp01(1-g.age*8f);
     }
+    void ClearBurst(int index){
+        var g=effects[index];
+        foreach(var renderer in g.wisps)Destroy(renderer.gameObject);
+        if(g.burstLight)Destroy(g.burstLight.gameObject);
+        effects.RemoveAt(index);
+    }
+
+    bool SmokeReachesFire(Grenade fire){
+        foreach(var smoke in effects){
+            if(smoke.type!=0||smoke.wisps==null)continue;
+            float radius=SmokeRadius(smoke);
+            if(radius<=0f){
+                if(TouchesFire(fire,smoke.p))return true;
+                continue;
+            }
+            var center=smoke.p+Vector3.up*(SmokeOffsetY*Mathf.Min(1f,smoke.age*1.55f));
+            foreach(var cell in fire.fireCells){
+                if(cell==null)continue;
+                float growth=PoolGrowth(cell,fire.age);
+                if(growth<=0f)continue;
+                var delta=center-cell.point;
+                float height=Vector3.Dot(delta,cell.normal);
+                float edge=Mathf.Max(0f,(delta-cell.normal*height).magnitude-cell.radius*growth);
+                if(height*height+edge*edge>radius*radius)continue;
+                var offset=Vector3.up*.23f;
+                if(!Physics.Linecast(smoke.p+offset,cell.point+offset,Morro.Mask,QueryTriggerInteraction.Ignore))return true;
+            }
+        }
+        return false;
+    }
+
     void Effects(float dt){
         for(int j=effects.Count-1;j>=0;j--){
             var g=effects[j];
@@ -350,11 +382,14 @@ public partial class Match {
                 continue;
             }
             g.age+=dt;g.life-=dt;
-            if(g.life<=0){
-                foreach(var renderer in g.wisps)Destroy(renderer.gameObject);
-                if(g.burstLight)Destroy(g.burstLight.gameObject);
-                effects.RemoveAt(j);continue;
-            }
+            if(g.life<=0)ClearBurst(j);
+        }
+        // Resolve smoke after all bursts have advanced so throw order cannot affect fire damage.
+        for(int j=effects.Count-1;j>=0;j--){
+            var g=effects[j];
+            if(g.wisps==null)continue;
+            if(g.type==1&&SmokeReachesFire(g)){ClearBurst(j);continue;}
+            if(g.age<=0f)continue; // Burst already painted this frame.
             if(g.type==1)BurnActors(g);
             PaintBurst(g);
         }

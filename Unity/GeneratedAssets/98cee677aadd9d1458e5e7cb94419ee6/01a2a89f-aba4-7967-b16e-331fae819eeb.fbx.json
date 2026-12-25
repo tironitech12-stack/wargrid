@@ -1,0 +1,23 @@
+{
+    "asset": "98cee677aadd9d1458e5e7cb94419ee6",
+    "fileName": "01a2a89f-aba4-7967-b16e-331fae819eeb.fbx",
+    "prompt": "Small curbside litter cluster as in reference, isolated no ground, high detail crumpled bags, papers, worn packaging.",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p2",
+    "modelName": "Tripo P2",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "8094042022b17204c8c7871e32dcd415",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

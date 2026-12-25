@@ -1,0 +1,31 @@
+{
+    "asset": "9a0ccffdd116e304c8559796ac7c7f02",
+    "fileName": "01a2a543-a65c-7940-8b06-bb4e95777209.png",
+    "prompt": "Create one original fictional adult male humanoid character concept for a stylized semi-realistic 3D video game. Strict straight-on frontal orthographic view in neutral T-pose, both arms straight and horizontal at shoulder height, legs straight slightly apart, open empty hands. Entire body including toes and hands inside frame. Plain light beige baseball cap, loose off-white short-sleeved cotton shirt with subtle muted burgundy seams on the shoulders, loose charcoal knee-length shorts, and dark rubber thong flip-flops with visible Y-shaped straps and toes. Bare lower legs. Natural proportions, matte fabrics with simple readable folds, soft diffuse lighting, neutral facial expression. Isolated transparent background without floor or shadow. One character only, no lettering or logos, no props, no extra views.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": []
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}

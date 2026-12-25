@@ -1,0 +1,41 @@
+{
+    "asset": "1fbf51a2fbaebaf498b924b7326b0e42",
+    "fileName": "01a2a546-a6d5-7e4a-95ba-63be0e0c4ee2.png",
+    "prompt": "Render the exact same single fictional adult video game character and illustrative style as the supplied front concept, from the STRICT REAR orthographic view, facing directly away from camera. Full body including all fingertips and flip-flops visible. Exact same neutral T-pose, straight horizontal arms at shoulder height, straight knees and feet slightly apart. Same beige baseball cap, ivory T-shirt, charcoal knee-length shorts, bare lower legs and black thong flip-flops. Show the small plain charcoal canvas backpack centered on the upper back, slim profile, rounded top, one simple zipper pocket and two matching shoulder straps. Clean transparent isolated background, no floor, no text, no extra views. Preserve body proportions and whole-body scale.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": [
+            {
+                "doodleReferenceType": 7,
+                "doodle": [],
+                "label": "Image",
+                "strength": 0.25,
+                "invertStrength": false,
+                "assetReferenceGuid": "2b073aa5531558447b2cbec7b49ab145",
+                "unlabeledIndex": -1
+            }
+        ]
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}

@@ -255,11 +255,20 @@ public void Begin(int total,int difficulty){
     }
 
     void ShowShotImpact(ShotHit hit){
-        var mark=map.Part(round,hit.point+hit.normal*.009f,new Vector3(.077f,.077f,.016f),"282622",PrimitiveType.Sphere);
+        bool concretePole=hit.surface&&hit.surface.name==AltoDaBolaCover.PoleSurfaceName;
+        if(concretePole){
+            var chip=map.Part(round,hit.point+hit.normal*.008f,new Vector3(.078f,.105f,.025f),"B7AC94",PrimitiveType.Sphere);
+            chip.name="Concreto lascado no poste";
+            chip.rotation=Quaternion.LookRotation(hit.normal)*Quaternion.Euler(0,0,19);
+            chip.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
+            Destroy(chip.gameObject,9f);
+        }
+        var size=concretePole?new Vector3(.048f,.063f,.02f):new Vector3(.077f,.077f,.016f);
+        var mark=map.Part(round,hit.point+hit.normal*(concretePole?.021f:.009f),size,"282622",PrimitiveType.Sphere);
         mark.name="Impacto de disparo";
         mark.rotation=Quaternion.LookRotation(hit.normal);
         mark.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
-        Destroy(mark.gameObject,3f);
+        Destroy(mark.gameObject,concretePole?9f:3f);
     }
 
     void Fire(Operator p,Vector3 dir,float error){

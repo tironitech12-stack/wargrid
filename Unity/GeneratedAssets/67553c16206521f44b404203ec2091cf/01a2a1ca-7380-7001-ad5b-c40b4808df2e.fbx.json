@@ -1,0 +1,12 @@
+{
+    "asset": "67553c16206521f44b404203ec2091cf",
+    "fileName": "01a2a1ca-7380-7001-ad5b-c40b4808df2e.fbx",
+    "prompt": "Seamlessly looping in-place standing idle for a stylized humanoid game character, alert but relaxed, feet firmly planted shoulder-width apart, knees softly unlocked, arms relaxed and slightly bent near torso, very subtle breathing, facing forward throughout, no steps or turning, no props. First and last poses match.",
+    "negativePrompt": "",
+    "model": "uthana-text-to-motion-3",
+    "modelName": "Uthana Text to Motion 3.0",
+    "customSeed": 977534956,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "isTrimmed": false
+}

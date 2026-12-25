@@ -1,0 +1,41 @@
+{
+    "asset": "2b073aa5531558447b2cbec7b49ab145",
+    "fileName": "01a2a545-3de1-7773-b610-9b9601650f37.png",
+    "prompt": "Edit only one detail in the supplied concept image: add a small plain charcoal canvas daypack worn correctly on the character's upper back with two slim matching shoulder straps visible over the front of the off-white shirt. In this exact front orthographic view the pack body is mostly hidden naturally behind the torso; a tiny hint of its upper sides at the silhouette is fine. No chest bag, chest strap, brand, text, or new accessories. Preserve the exact character identity, face, cap, clothes, flip-flops, full body framing, strict front neutral T-pose with perfectly horizontal straight arms, scale, colors and semi-realistic illustration style. Keep the original cutout transparency around the entire silhouette. Do not add any extra views, scenery or shadows.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": [
+            {
+                "doodleReferenceType": 7,
+                "doodle": [],
+                "label": "Image",
+                "strength": 0.25,
+                "invertStrength": false,
+                "assetReferenceGuid": "2b073aa5531558447b2cbec7b49ab145",
+                "unlabeledIndex": -1
+            }
+        ]
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}

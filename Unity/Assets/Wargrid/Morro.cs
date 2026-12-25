@@ -11,6 +11,7 @@ public sealed class Morro {
     public const int Mask=1<<Wall;
     readonly Dictionary<string,Material> materials=new();
     readonly Dictionary<string,List<CombineInstance>> parts=new();
+    readonly List<Bounds> doorApproaches=new();
     readonly Transform root;
     readonly Mesh cube,decal;
     readonly System.Random rnd=new(227);
@@ -79,7 +80,9 @@ if(style<=2)return brick;
     void Block(Vector3 p,Vector3 size,string c,bool solid=false,float roll=0,Transform parent=null){
         if(!parts.TryGetValue(c,out var list))parts[c]=list=new();
         list.Add(new CombineInstance{mesh=cube,transform=Matrix4x4.TRS(p,Quaternion.Euler(0,0,roll),size)});
-        if(!solid)return;
+        if(solid)Solid(p,size,parent);
+    }
+    void Solid(Vector3 p,Vector3 size,Transform parent=null){
         var o=new GameObject("Parede"){layer=Wall};o.transform.SetParent(parent!=null?parent:root,false);o.transform.position=p;
         o.AddComponent<BoxCollider>().size=size;
     }
@@ -141,6 +144,9 @@ if(style<=2)return brick;
                 WallPiece(sideWall,u,floor+(FloorHeight+top)/2,opening,FloorHeight-top,wallFinish);
                 cursor=b;
                 if(isDoor){
+                    const float approachDepth=4.8f,edgeClearance=.25f;
+                    doorApproaches.Add(new Bounds(root.InverseTransformPoint(p+new Vector3(u,top*.5f,front*(d*.5f+approachDepth*.5f))),
+                        new Vector3(opening+2*edgeClearance,top,approachDepth)));
                     for(int s=-1;s<=1;s+=2)WallPiece(sideWall,u+s*(opening/2+.05f),floor+top/2,.11f,top,frame,false,.116f,.10f);
                     WallPiece(sideWall,u,floor+top+.055f,opening+.20f,.11f,frame,false,.116f,.10f);
                     continue;
@@ -224,8 +230,8 @@ if(style<=2)return brick;
         root=new GameObject("Alto da Bola").transform;root.SetParent(parent);
         decal=MasonryFinish.DecalMesh();
         var temp=GameObject.CreatePrimitive(PrimitiveType.Cube);cube=temp.GetComponent<MeshFilter>().sharedMesh;temp.SetActive(false);Object.Destroy(temp);
-        Block(new(0,-.32f,0),new(172,.6f,164),"AC9B85",true);
-        for(int i=0;i<14;i++)Block(new(0,-.02f,-26+4*i),new(38,.04f,4),i%2==0?"337347":"407F51");
+        Solid(new(0,-.32f,0),new(172,.6f,164));
+        RocinhaGround.Build(root);
         for(int s=-1;s<=1;s+=2){
             Block(new(18*s,.02f,0),new(.16f,.035f,54),"F4F1DE");
             Block(new(0,.02f,27*s),new(36,.035f,.16f),"F4F1DE");
@@ -286,12 +292,6 @@ if(style<=2)return brick;
                 for(int n=0;n<6;n++){
                     Block(new(s*(26+n),.5f,k*43),new(.93f,1,1.04f),n%2==0?"E3AA42":"F4DED1",true);
                 }
-                for(int j=0;j<3;j++){
-                    float poleZ=k*(20+21*j);
-                    Block(new(s*56,4.15f,poleZ),new(.21f,8.3f,.21f),"584D44",true);
-                    Block(new(s*56,7.85f,poleZ),new(2.3f,.14f,.18f),"453F3C");
-                    for(int w=-1;w<=1;w++)if(j<2)Block(new(s*56+w*.8f,7.92f,poleZ+k*10.5f),new(.039f,.039f,21),"2D3339");
-                }
             }
             for(int j=-6;j<=6;j++){
                 Block(new(s*10,.006f,j*1.8f),new(.07f,.01f,.9f),"649E61");
@@ -320,6 +320,7 @@ if(style<=2)return brick;
             if(pair.Key.StartsWith(MasonryFinish.StreetPrefix))renderer.shadowCastingMode=ShadowCastingMode.Off;
         }
         parts.Clear();Physics.SyncTransforms();
+        AltoDaBolaCover.Build(root,cube,doorApproaches);
     }
 }
 }

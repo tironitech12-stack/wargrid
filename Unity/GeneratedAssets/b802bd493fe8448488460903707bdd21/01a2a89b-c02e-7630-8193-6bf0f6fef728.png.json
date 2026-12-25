@@ -1,0 +1,31 @@
+{
+    "asset": "b802bd493fe8448488460903707bdd21",
+    "fileName": "01a2a89b-c02e-7630-8193-6bf0f6fef728.png",
+    "prompt": "One isolated 3D environment reference prop on completely transparent background and no floor shadow: freestanding small Rio Rocinha street grocery kiosk, 3.4m wide 2.7m tall 1.5m deep, weathered teal-green plaster and corrugated muted red awning, cream hand-painted MERCEARIA sign, exterior counter and green drink crates, shelves behind the service window. Front three-quarter view, all corners visible, grounded detailed realistic game asset. No surroundings, street or base slab.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": []
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}

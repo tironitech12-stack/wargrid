@@ -1,0 +1,41 @@
+{
+    "asset": "3175d92c4d7980541adceb08db6ceabe",
+    "fileName": "01a2a1b7-2bbf-7119-bdd9-014ec47765c4.png",
+    "prompt": "Create ONE orthographic rear view, exactly 180 degrees from the approved front concept, of the exact same fictional Wargrid operator in rigid neutral T-pose, both arms straight horizontal, full body, centered, same scale, same helmet, olive shirt and cargo pants, graphite gear, gloves and boots, stylized faceted rendering. Camera directly behind at torso height, no rotation or perspective. Preserve anatomical asymmetry: pouch strapped to character's right thigh (on the right of this rear image). Reveal a compact dark graphite tactical backpack, rectangular with beveled corners and two low-profile compartments, top compartment centered with exactly three small amber hexagons. Keep strong silhouette. Single character only, no front view, no weapon, no text, no guides, no floor or drop shadow. True transparent alpha background; do not draw checkerboard.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": [
+            {
+                "doodleReferenceType": 7,
+                "doodle": [],
+                "label": "Image",
+                "strength": 0.25,
+                "invertStrength": false,
+                "assetReferenceGuid": "970dbd994f8a17d43bcfdbaed6c3e1fb",
+                "unlabeledIndex": -1
+            }
+        ]
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}
