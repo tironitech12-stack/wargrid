@@ -127,9 +127,11 @@ public void Begin(int total,int difficulty){
         if(!p.Alive||(!environmental&&p.team==by.team&&p!=by))return;
         p.hp=Mathf.Max(0,p.hp-amount);p.hurt=clock+.28f;
         if(by==hero&&p!=hero&&p.team!=by.team){marker=clock+.14f;lastShotDamage=0;lastHeadshot=false;}
-        if(p.Alive)return;
+        if(p.Alive){if(operatorVisuals[p.id])operatorVisuals[p.id].Hit();return;}
         if(p.team!=by.team)by.kills++;
-        rules.Drop(p.id,Flat(p.Pos));p.gameObject.SetActive(false);
+        rules.Drop(p.id,Flat(p.Pos));
+        if(operatorVisuals[p.id])operatorVisuals[p.id].Die();
+        else p.gameObject.SetActive(false);
         if(by==hero&&p!=hero&&p.team!=by.team)Toast("BOT "+p.id+" ELIMINADO");
     }
 

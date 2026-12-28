@@ -1,7 +1,7 @@
 using UnityEngine;
 
 namespace Wargrid {
-public sealed class OperatorPresentation : MonoBehaviour {
+public sealed partial class OperatorPresentation : MonoBehaviour {
     Animator rig;
     Operator owner;
     Transform prop, smoke;
@@ -14,7 +14,8 @@ public sealed class OperatorPresentation : MonoBehaviour {
     bool holding;
     float rightReach,leftReach;
     // Os três clipes Humanoid têm aproximadamente -35 graus de yaw no quadril.
-    const float ClipYawCorrection=35f;
+    float ClipYawCorrection=>shooter?0f:35f;
+    bool Throwing=>throwTime>=0f&&throwTime<.56f;
     float pitch, kick, throwTime=-1f;
     bool aiming;
     int shownSlot=-1,ikFrame=-1;
@@ -25,6 +26,7 @@ public sealed class OperatorPresentation : MonoBehaviour {
         var skin=GetComponentInChildren<SkinnedMeshRenderer>();
         if(!rig||!skin||!rig.isHuman||!rig.runtimeAnimatorController)return false;
         owner=actor;
+        SetupAnimations();
         rig.applyRootMotion=false;
         rig.cullingMode=actor.id==0?AnimatorCullingMode.AlwaysAnimate:AnimatorCullingMode.CullUpdateTransforms;
         rig.Rebind();
@@ -111,12 +113,13 @@ public sealed class OperatorPresentation : MonoBehaviour {
     public void Pose(float lookPitch,bool ads,float speed,float dt){
         UpdateWeapon();
         pitch=lookPitch;aiming=ads;kick=Mathf.MoveTowards(kick,0f,dt*5f);
+        if(shooter){Animate(dt);return;}
         bool airPose=owner.Airborne||owner.LandingTime>0f;
         rig.SetFloat("Speed",owner.Airborne?0f:speed);
         rig.SetBool("IsCrouching",owner.low&&!airPose);
         crouchPose?.Update(owner.low&&!airPose,!owner.Airborne,owner.motor.velocity,dt);
     }
-    public void Fire(){kick=1f;}
+    public void Fire(){kick=1f;shotTime=.22f;fired=true;}
     readonly Transform[] heldThrowables=new Transform[4];
     public void PrepareThrowVisual(int type){
         if(smoke)smoke.gameObject.SetActive(false);
@@ -153,14 +156,14 @@ public sealed class OperatorPresentation : MonoBehaviour {
     }
 
     void OnAnimatorIK(int layer){
-        if(!owner)return;
+        if(!owner||!owner.Alive)return;
         ikFrame=Time.frameCount;
         if(owner.Traversal!=TraversalKind.None){
             holding=false;prop.gameObject.SetActive(false);
             if(smoke)smoke.gameObject.SetActive(false);
             TraversalIK();return;
         }
-        bool throwing=throwTime>=0f&&throwTime<.56f;
+        bool throwing=Throwing;
         prop.gameObject.SetActive(!throwing);
         if(smoke)smoke.gameObject.SetActive(throwing&&throwTime<ReleaseTime);
         var shoulder=rightShoulder.position;
@@ -210,18 +213,19 @@ public sealed class OperatorPresentation : MonoBehaviour {
         heldRightRotation=rotation*rightPose*rightRest;
         heldLeftRotation=rotation*leftPose*leftRest;
         SetHand(AvatarIKGoal.RightHand,AvatarIKHint.RightElbow,grip+rightWrist,heldRightRotation,shoulder+axes.rotation*new Vector3(.15f,-.30f,-.08f),0f);
+        if(action=="Pack reloading")return;
         SetHand(AvatarIKGoal.LeftHand,AvatarIKHint.LeftElbow,grip+leftWrist,heldLeftRotation,other+axes.rotation*new Vector3(-.14f,-.31f,.06f),0f);
     }
 
     void LateUpdate(){
-        if(!owner||ikFrame!=Time.frameCount)return;
+        if(!owner||!owner.Alive||ikFrame!=Time.frameCount)return;
         // O Animator resolve o alcance; aplicar a orientação aos ossos finais evita a
         // diferença de eixos entre seus alvos humanoides e as palmas desta malha.
-        if(holding){rightHand.rotation=heldRightRotation;leftHand.rotation=heldLeftRotation;}
+        if(holding){rightHand.rotation=heldRightRotation;if(action!="Pack reloading")leftHand.rotation=heldLeftRotation;}
         if(gripShape>=0)gripSkin.SetBlendShapeWeight(gripShape,holding?100f:0f);
         if(crouchPose!=null&&rig.isInitialized){
             if(owner.Traversal!=TraversalKind.None)crouchPose.ApplyTraversal(owner);
-            else prop.position+=owner.Airborne||owner.LandingTime>0f?crouchPose.ApplyAir(owner):crouchPose.Apply();
+            else if(locomotion==null)prop.position+=owner.Airborne||owner.LandingTime>0f?crouchPose.ApplyAir(owner):crouchPose.Apply();
         }
         if(!smoke||!smoke.gameObject.activeSelf)return;
         smoke.SetPositionAndRotation(Vector3.Lerp(rightHand.position,prop.position,.4f)+owner.transform.forward*.045f,owner.transform.rotation);
