@@ -1,4 +1,4 @@
 **
 !Dockerfile
 !deploy/wargrid.conf
-!Unity/Builds/Web/**
+!deploy/web.tar.gz

@@ -17,6 +17,7 @@ try {
     if ($process.ExitCode -ne 0 -or !(Test-Path Unity/Builds/Web/index.html)) {
         throw "Falha ao exportar. Consulte $log"
     }
+    & "$PSScriptRoot/Package.ps1"
     if ($Publish) {
         & $Fly deploy --remote-only --ha=false
         if ($LASTEXITCODE -ne 0) { throw 'Falha no deploy da Fly.io' }

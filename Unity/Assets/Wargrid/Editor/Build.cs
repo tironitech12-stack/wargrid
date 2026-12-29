@@ -55,10 +55,34 @@ public static class WargridBuild {
     public static void Windows()=>Build(BuildTarget.StandaloneWindows64,"Windows/Wargrid.exe");
     public static void Web(){
         var previous=PlayerSettings.WebGL.compressionFormat;
+        var args=PlayerSettings.WebGL.emscriptenArgs;
+        // Link TextMate's C API on demand, without forcing its unused JS bindings into the player.
+        const string textMatePath="Packages/com.unity.dt.app-ui/Runtime/Core/Platform/WebGL/Plugins/libAppUITextMateLib.a";
+        var textMate=AssetImporter.GetAtPath(textMatePath) as PluginImporter;
         try{
+            if(textMate){
+                var package=UnityEditor.PackageManager.PackageInfo.FindForAssetPath(textMatePath);
+                var archive=Path.Combine(package.resolvedPath,textMatePath.Substring(package.assetPath.Length+1));
+                File.Copy(archive,"Library/WargridTextMate.a",true);
+                File.SetAttributes("Library/WargridTextMate.a",FileAttributes.Normal);
+                var ar=Path.Combine(EditorApplication.applicationContentsPath,
+                    "PlaybackEngines/WebGLSupport/BuildTools/Emscripten/llvm/llvm-ar");
+                if(Application.platform==RuntimePlatform.WindowsEditor)ar+=".exe";
+                using(var tool=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    ar,"d Library/WargridTextMate.a bindings.cpp.o"){UseShellExecute=false,CreateNoWindow=true})){
+                    tool.WaitForExit();
+                    if(tool.ExitCode!=0)throw new Exception("Could not prepare TextMate for WebGL");
+                }
+                textMate.SetIncludeInBuildDelegate(_=>false);
+                PlayerSettings.WebGL.emscriptenArgs=(args+" Library/WargridTextMate.a").Trim();
+            }
             PlayerSettings.WebGL.compressionFormat=WebGLCompressionFormat.Disabled;
             Build(BuildTarget.WebGL,"Web");
-        }finally{PlayerSettings.WebGL.compressionFormat=previous;}
+        }finally{
+            PlayerSettings.WebGL.emscriptenArgs=args;
+            if(textMate)textMate.SetIncludeInBuildDelegate(null);
+            PlayerSettings.WebGL.compressionFormat=previous;
+        }
     }
     public static void Android(){
         PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
