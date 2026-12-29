@@ -6,7 +6,7 @@ namespace Wargrid {
 public sealed class Morro {
     public static readonly Vector3[] Sites={new(-38,0,-24),new(38,0,-24),new(-38,0,24),new(38,0,24),new(-65,0,0),new(65,0,0)};
     public static readonly string[] Names={"A","B","C","D","N1","N2"};
-    public static Vector3 Spawn(int team,int index)=>new((index%8-3.5f)*3,0,(team==0?-1:1)*(69+index/8*3));
+    public static Vector3 Spawn(int team,int index)=>new((index%8-3.5f)*3.3f+(index/8==0?-.55f:.55f),0,(team==0?-1:1)*(69+index/8*3.6f));
     public const int Wall=8, Body=9;
     public const int Mask=1<<Wall;
     readonly Dictionary<string,Material> materials=new();
@@ -200,6 +200,26 @@ if(style<=2)return brick;
             Piece(-innerSide*side,floor+FloorHeight/2,0,wall,FloorHeight,d,WallFinish(style,j,2,false));
             Piece(0,floor+FloorHeight/2,-front*face,w-2*wall,FloorHeight,wall,WallFinish(style,j,3,false));
             Facade(false,floor,j);Facade(true,floor,j);
+            // Closed service windows on the rear wall. Keep the original solid cover.
+            float rear=-front*(d*.5f+.035f);
+            if(j>0){
+                for(int bay=-1;bay<=1;bay++){
+                    if(bay==0&&style%2==0)continue;
+                    float wx=bay*w*.30f;
+                    Piece(wx,floor+1.85f,rear,1.68f,1.32f,.07f,frame,false);
+                    Piece(wx,floor+1.85f,rear-front*.05f,1.51f,1.16f,.045f,JoineryPrefix+shutter,false);
+                    Piece(wx,floor+1.85f,rear-front*.08f,.045f,1.17f,.04f,frame,false);
+                    Piece(wx,floor+1.16f,rear-front*.09f,1.86f,.095f,.29f,"A79B88",false);
+                    if((bay+style+j)%2==0){
+                        Piece(wx,floor+2.57f,rear-front*.24f,1.95f,.09f,.56f,Painted[style],false);
+                        Piece(wx,floor+2.49f,rear-front*.49f,1.95f,.14f,.06f,Painted[style],false);
+                    }
+                }
+            }
+            float drainX=innerSide*(w*.5f-.38f);
+            Piece(drainX,floor+FloorHeight*.5f,rear-front*.045f,.105f,FloorHeight,.105f,"686052",false);
+            Piece(drainX,floor+.55f,rear-front*.045f,.17f,.085f,.15f,"403B34",false);
+            Piece(0,landing-.085f,rear,w,.17f,.12f,"B2B0A8",false);
             if(style%3!=1){
                 string concrete=MasonryFinish.PlasterPrefix+(style%2==0?"B2B0A8":"C4C0B3");
                 Piece(0,landing-.075f,front*(d*.5f+.045f),w+.14f,.15f,.08f,concrete,false);

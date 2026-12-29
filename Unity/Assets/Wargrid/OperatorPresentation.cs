@@ -4,7 +4,7 @@ namespace Wargrid {
 public sealed partial class OperatorPresentation : MonoBehaviour {
     Animator rig;
     Operator owner;
-    Transform prop, smoke;
+    Transform prop,smoke,pistolMount,primaryBackMount,secondaryBackMount;
     GameObject[] weapons;
     Quaternion rightRest, leftRest;
     Quaternion heldRightRotation,heldLeftRotation;
@@ -14,21 +14,21 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
     bool holding;
     float rightReach,leftReach;
     // Os três clipes Humanoid têm aproximadamente -35 graus de yaw no quadril.
-    float ClipYawCorrection=>shooter?0f:35f;
-    bool Throwing=>throwTime>=0f&&throwTime<.56f;
+    const float ClipYawCorrection=35f;
     float pitch, kick, throwTime=-1f;
     bool aiming;
     int shownSlot=-1,ikFrame=-1;
     public const float ReleaseTime=.24f;
+    System.Func<string,GameObject> importedWeaponPrefab;
 
-    public bool Setup(Operator actor,Morro map,OperatorPresentation fitted=null){
+    public bool Setup(Operator actor,Morro map,OperatorPresentation fitted=null,System.Func<string,GameObject> importedWeaponPrefab=null){
+        this.importedWeaponPrefab=importedWeaponPrefab;
         rig=GetComponent<Animator>();
         var skin=GetComponentInChildren<SkinnedMeshRenderer>();
         if(!rig||!skin||!rig.isHuman||!rig.runtimeAnimatorController)return false;
         owner=actor;
-        SetupAnimations();
         rig.applyRootMotion=false;
-        rig.cullingMode=actor.id==0?AnimatorCullingMode.AlwaysAnimate:AnimatorCullingMode.CullUpdateTransforms;
+        rig.cullingMode=(actor.id==0||actor.humanPlayer)?AnimatorCullingMode.AlwaysAnimate:AnimatorCullingMode.CullUpdateTransforms;
         rig.Rebind();
         rightHand=rig.GetBoneTransform(HumanBodyBones.RightHand);
         leftHand=rig.GetBoneTransform(HumanBodyBones.LeftHand);
@@ -51,9 +51,10 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         rightRest=Quaternion.FromToRotation(Vector3.right,Vector3.forward)*bindSpace*rightHand.rotation;
         leftRest=Quaternion.FromToRotation(Vector3.left,Vector3.forward)*bindSpace*leftHand.rotation;
         prop=new GameObject("Visual da arma").transform;prop.SetParent(actor.transform,false);
+        prop.SetPositionAndRotation(rightHand.position,actor.transform.rotation);
         weapons=new GameObject[3];
         palette=map;
-        if(actor.id==0){heldThrowables[0]=BuildSmoke(map,actor.transform);heldThrowables[0].gameObject.SetActive(false);}
+        if((actor.id==0||actor.humanPlayer)){heldThrowables[0]=BuildSmoke(map,actor.transform);heldThrowables[0].gameObject.SetActive(false);}
         crouchPose=new CrouchPose(rig,actor);
         AddTeamPatches(actor,map);
         UpdateWeapon();
@@ -100,26 +101,121 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         front.SetParent(chest,true);
     }
 
-    void UpdateWeapon(){
-        if(shownSlot==owner.slot)return;
-        if(shownSlot>=0)weapons[shownSlot].SetActive(false);
+    bool Throwing=>throwTime>=0f&&throwTime<.56f;
+    public bool HandsOccupied=>Throwing||owner&&owner.Traversal!=TraversalKind.None;
+
+    void SetupWeaponMounts(){
+        var hips=rig.GetBoneTransform(HumanBodyBones.Hips);
+        var chest=rig.GetBoneTransform(HumanBodyBones.Chest);
+        if(!chest)chest=rig.GetBoneTransform(HumanBodyBones.Spine);
+        if(!chest)chest=owner.transform;
+        var thigh=rig.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+        var knee=rig.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+        var up=hips&&chest!=owner.transform?(chest.position-hips.position).normalized:owner.transform.up;
+        var right=Vector3.ProjectOnPlane(rightShoulder.position-leftShoulder.position,up).normalized;
+        if(up.sqrMagnitude<.5f||right.sqrMagnitude<.5f){up=owner.transform.up;right=owner.transform.right;}
+        var forward=Vector3.Cross(right,up).normalized;
+
+        Transform Socket(string label,Transform bone,Vector3 position,Quaternion rotation){
+            var socket=new GameObject(label).transform;
+            socket.SetPositionAndRotation(position,rotation);
+            socket.SetParent(bone,true);
+            return socket;
+        }
+        var backRotation=Quaternion.LookRotation(-up+right*.44f,-forward);
+        primaryBackMount=Socket("Arma longa • costas",chest,chest.position+up*.085f-right*.12f-forward*.295f,backRotation);
+        // Legacy bot kits have a second long gun; offset it instead of stacking both models.
+        secondaryBackMount=Socket("Arma longa extra • costas",chest,chest.position+up*.015f+right*.145f-forward*.32f,backRotation);
+        if(!thigh)thigh=hips?hips:owner.transform;
+        var down=knee?(knee.position-thigh.position).normalized:-up;
+        if(down.sqrMagnitude<.5f)down=-up;
+        var holsterOrigin=thigh.position+right*.165f+down*.105f+forward*.032f;
+        // The pistol grip extends along local -Y. Point that axis away from the leg.
+        pistolMount=Socket("Coldre • coxa direita",thigh,holsterOrigin,Quaternion.LookRotation(down,-right));
+        BuildHolsterArt(pistolMount);
+        var hanger=Socket("Presilha • cintura",hips?hips:thigh,thigh.position+right*.150f-up*.035f+forward*.020f,Quaternion.LookRotation(forward,up));
+        HolsterPiece(hanger,"Fita de nylon",new(0,-.006f,0),new(.032f,.131f,.014f),"303339");
+        HolsterPiece(hanger,"Costura central",new(0,-.014f,.008f),new(.009f,.093f,.003f),"434950");
+        HolsterPiece(hanger,"Fivela da cintura",new(0,.043f,.010f),new(.042f,.027f,.015f),"565D63");
+        HolsterPiece(hanger,"Trava da fivela",new(0,.043f,.018f),new(.026f,.013f,.003f),"272B30");
+    }
+
+    void HolsterPiece(Transform parent,string label,Vector3 center,Vector3 size,string color,float yaw=0f){
+        var piece=palette.Part(parent,center,size,color);
+        piece.name=label;
+        piece.localRotation=Quaternion.Euler(0f,yaw,0f);
+    }
+
+    void BuildHolsterArt(Transform mount){
+        const string shell="272D34",rim="464E55",nylon="34393E",hardware="777F83";
+        // The slide occupies +Y; keep the outer face on -Y and the mouth below the grip.
+        HolsterPiece(mount,"Placa de coxa",new(0,.132f,.129f),new(.109f,.016f,.178f),"24292E");
+        HolsterPiece(mount,"Painel moldado",new(0,.018f,.129f),new(.088f,.014f,.141f),shell);
+        for(int side=-1;side<=1;side+=2){
+            HolsterPiece(mount,"Parede lateral",new(side*.051f,.073f,.128f),new(.014f,.111f,.137f),shell,side*-2f);
+            HolsterPiece(mount,"Borda da boca",new(side*.051f,.055f,.060f),new(.019f,.079f,.014f),rim);
+            HolsterPiece(mount,"Friso do casco",new(side*.035f,.010f,.139f),new(.005f,.004f,.099f),rim);
+            HolsterPiece(mount,"Rebite",new(side*.032f,.009f,.175f),new(.009f,.004f,.009f),hardware);
+        }
+        HolsterPiece(mount,"Acabamento da boca",new(0,.014f,.061f),new(.093f,.012f,.014f),rim);
+        HolsterPiece(mount,"Ponteira chanfrada",new(0,.023f,.199f),new(.075f,.017f,.020f),shell);
+        for(int i=0;i<2;i++){
+            float z=.086f+i*.082f;
+            HolsterPiece(mount,"Cinta de nylon",new(0,.147f,z),new(.167f,.010f,.023f),nylon);
+            HolsterPiece(mount,"Passante lateral",new(.077f,.137f,z),new(.027f,.017f,.028f),rim);
+            HolsterPiece(mount,"Costura da cinta",new(-.059f,.141f,z-.007f),new(.029f,.003f,.003f),"61676A");
+        }
+    }
+
+    const float StowTime=.16f, ReachTime=.09f, DrawTime=.20f;
+    int swapFrom=-1;
+    float swapTime;
+    Vector3 swapStartPosition;
+    Quaternion swapStartRotation;
+    public bool IsSwapping=>owner&&(owner.id==0||owner.humanPlayer)&&(swapFrom>=0||shownSlot>=0&&shownSlot!=owner.slot);
+
+    Transform StowedMount(int slot){
+        var weapon=owner.guns[slot];
+        if(weapon.IsMelee)return null;
+        bool sidearm=weapon.Spec!=null?weapon.Spec.Group==WeaponGroup.Pistols:slot==1;
+        return sidearm?pistolMount:slot==0?primaryBackMount:secondaryBackMount;
+    }
+
+    void UpdateWeapon(float dt=0f){
+        if(!primaryBackMount)SetupWeaponMounts();
+        if(HandsOccupied)swapFrom=-1;
+        else if(shownSlot>=0&&shownSlot!=owner.slot&&(owner.id==0||owner.humanPlayer)){
+            swapFrom=shownSlot;swapTime=0f;kick=0f;
+            swapStartPosition=owner.transform.InverseTransformPoint(prop.position);
+            swapStartRotation=Quaternion.Inverse(owner.transform.rotation)*prop.rotation;
+        }else if(swapFrom>=0){
+            swapTime+=dt;
+            if(swapTime>=StowTime+ReachTime+DrawTime)swapFrom=-1;
+        }
         shownSlot=owner.slot;
-        if(!weapons[shownSlot])weapons[shownSlot]=BuildWeapon(palette,prop,shownSlot).gameObject;
-        weapons[shownSlot].SetActive(true);
+        int inHand=HandsOccupied?-1:swapFrom<0?shownSlot:swapTime<StowTime?swapFrom:swapTime<StowTime+ReachTime?-1:shownSlot;
+        if(prop.gameObject.activeSelf!=(inHand>=0))prop.gameObject.SetActive(inHand>=0);
+        for(int i=0;i<weapons.Length;i++){
+            var weapon=owner.guns[i];
+            Transform destination=i==inHand?prop:StowedMount(i);
+            if(!destination){
+                if(weapons[i]&&weapons[i].activeSelf)weapons[i].SetActive(false);
+                continue;
+            }
+            if(!weapons[i]){
+                weapons[i]=WeaponVisuals.Build(palette,destination,i,weapon.Spec,importedWeaponPrefab?.Invoke(weapon.name)).gameObject;
+            }
+            var model=weapons[i].transform;
+            if(model.parent!=destination){
+                model.SetParent(destination,false);
+                model.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+            }
+            if(!weapons[i].activeSelf)weapons[i].SetActive(true);
+        }
     }
 
     CrouchPose crouchPose;
-
-    public void Pose(float lookPitch,bool ads,float speed,float dt){
-        UpdateWeapon();
-        pitch=lookPitch;aiming=ads;kick=Mathf.MoveTowards(kick,0f,dt*5f);
-        if(shooter){Animate(dt);return;}
-        bool airPose=owner.Airborne||owner.LandingTime>0f;
-        rig.SetFloat("Speed",owner.Airborne?0f:speed);
-        rig.SetBool("IsCrouching",owner.low&&!airPose);
-        crouchPose?.Update(owner.low&&!airPose,!owner.Airborne,owner.motor.velocity,dt);
-    }
-    public void Fire(){kick=1f;shotTime=.22f;fired=true;}
+    bool Pistol=>owner.Gun.Spec!=null?owner.Gun.Spec.Group==WeaponGroup.Pistols:shownSlot==1;
     readonly Transform[] heldThrowables=new Transform[4];
     public void PrepareThrowVisual(int type){
         if(smoke)smoke.gameObject.SetActive(false);
@@ -155,16 +251,54 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         rig.SetIKHintPositionWeight(AvatarIKHint.RightElbow,0f);
     }
 
+    Pose SwapDock(int slot){
+        var mount=StowedMount(slot);
+        if(mount)return new Pose(mount.position,mount.rotation);
+        var axes=owner.transform;
+        return new Pose(pistolMount.position+axes.up*.16f+axes.forward*.11f,pistolMount.rotation);
+    }
+
+    void SwapIK(Vector3 readyPosition,Quaternion readyRotation){
+        var axes=owner.transform;
+        var oldDock=SwapDock(swapFrom);
+        var newDock=SwapDock(shownSlot);
+        bool puttingAway=swapTime<StowTime;
+        bool reaching=!puttingAway&&swapTime<StowTime+ReachTime;
+        float phase=puttingAway?swapTime/StowTime:reaching?(swapTime-StowTime)/ReachTime:(swapTime-StowTime-ReachTime)/DrawTime;
+        float blend=Mathf.SmoothStep(0f,1f,phase);
+        int movingSlot=puttingAway?swapFrom:shownSlot;
+        bool knife=owner.guns[movingSlot].IsMelee;
+        if(knife&&!puttingAway){
+            readyPosition=rightShoulder.position+axes.rotation*new Vector3(.10f,-.25f,.22f);
+            readyRotation=axes.rotation*Quaternion.Euler(-12f,26f,-32f);
+        }
+        var start=puttingAway?new Pose(axes.TransformPoint(swapStartPosition),axes.rotation*swapStartRotation):reaching?oldDock:newDock;
+        var end=puttingAway?oldDock:reaching?newDock:new Pose(readyPosition,readyRotation);
+        var mount=StowedMount(movingSlot);
+        bool longGun=mount==primaryBackMount||mount==secondaryBackMount;
+        float arc=Mathf.Sin(blend*Mathf.PI);
+        var position=Vector3.Lerp(start.position,end.position,blend)+arc*(axes.right*(longGun?.23f:.12f)+axes.up*(longGun?.18f:.045f));
+        var rotation=Quaternion.Slerp(start.rotation,end.rotation,blend);
+        prop.SetPositionAndRotation(position,rotation);
+        holding=false;
+        var shoulder=rightShoulder.position;
+        var other=leftShoulder.position;
+        var wrist=knife?Vector3.zero:rotation*new Vector3(.053f,-.040f,-.070f);
+        var hand=shoulder+Vector3.ClampMagnitude(position+wrist-shoulder,rightReach);
+        var free=other+axes.rotation*new Vector3(-.08f,-.24f,.18f);
+        SetHand(AvatarIKGoal.RightHand,AvatarIKHint.RightElbow,hand,rotation*rightRest,shoulder+axes.rotation*new Vector3(.24f,-.17f,-.04f),.85f);
+        SetHand(AvatarIKGoal.LeftHand,AvatarIKHint.LeftElbow,other+Vector3.ClampMagnitude(free-other,leftReach),axes.rotation*leftRest,other-axes.right*.22f,0f);
+    }
+
     void OnAnimatorIK(int layer){
         if(!owner||!owner.Alive)return;
         ikFrame=Time.frameCount;
         if(owner.Traversal!=TraversalKind.None){
-            holding=false;prop.gameObject.SetActive(false);
+            holding=false;
             if(smoke)smoke.gameObject.SetActive(false);
             TraversalIK();return;
         }
         bool throwing=Throwing;
-        prop.gameObject.SetActive(!throwing);
         if(smoke)smoke.gameObject.SetActive(throwing&&throwTime<ReleaseTime);
         var shoulder=rightShoulder.position;
         var other=leftShoulder.position;
@@ -172,6 +306,7 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         float angle=Mathf.Clamp(pitch,-48f,48f);
         var rotation=axes.rotation*Quaternion.Euler(angle-5f*kick+(aiming?0:7f),aiming?0:-10f,0);
         var grip=shoulder+axes.right*.04f+axes.rotation*Quaternion.Euler(angle,0,0)*new Vector3(0,aiming?-.14f:-.19f,.24f-kick*.04f);
+        if(!throwing&&swapFrom>=0){SwapIK(grip,rotation);return;}
         if(throwing){
             var ready=shoulder+axes.rotation*new Vector3(.13f,.02f,.21f);
             var wind=shoulder+axes.rotation*new Vector3(.18f,.29f,-.15f);
@@ -192,17 +327,39 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
             return;
         }
 
+        if(owner.Gun.IsMelee){
+            holding=false;
+            float swipe=Mathf.Sin(kick*Mathf.PI);
+            var knifeRotation=axes.rotation*Quaternion.Euler(-12f-17f*swipe,26f-105f*swipe,-32f);
+            var knifeGrip=shoulder+axes.rotation*new Vector3(.10f-.24f*swipe,-.25f,.22f+.23f*swipe);
+            knifeGrip=shoulder+Vector3.ClampMagnitude(knifeGrip-shoulder,rightReach);
+            prop.SetPositionAndRotation(knifeGrip,knifeRotation);
+            SetHand(AvatarIKGoal.RightHand,AvatarIKHint.RightElbow,knifeGrip,knifeRotation*rightRest,shoulder+axes.rotation*new Vector3(.22f,-.30f,-.06f),1f);
+            var free=other+axes.rotation*new Vector3(-.08f,-.26f,.19f);
+            SetHand(AvatarIKGoal.LeftHand,AvatarIKHint.LeftElbow,other+Vector3.ClampMagnitude(free-other,leftReach),axes.rotation*leftRest,other-axes.right*.23f,0f);
+            return;
+        }
         // A mão direita segue a linha do antebraço; o arco dos dedos fecha para dentro.
         var rightPose=Quaternion.LookRotation(new Vector3(-.34f,-.16f,.93f),new Vector3(.96f,.23f,0f));
-        var leftPose=shownSlot==1?Quaternion.LookRotation(new Vector3(.86f,.10f,.50f),new Vector3(.2f,-.58f,-.8f)):
+        var leftPose=Pistol?Quaternion.LookRotation(new Vector3(.86f,.10f,.50f),new Vector3(.2f,-.58f,-.8f)):
             Quaternion.LookRotation(new Vector3(.87f,.24f,.43f),Vector3.down);
         var scale=transform.lossyScale.x;
         var rightPalm=new Vector3(.042f,-.046f,-.037f);
-        var leftPalm=shownSlot switch {
-            1=>new Vector3(-.045f,-.067f,-.010f),
-            2=>new Vector3(-.041f,.002f,.193f),
-            _=>new Vector3(-.041f,.002f,.236f)
+        var leftPalm=Pistol?new Vector3(-.045f,-.067f,-.010f):new Vector3(-.041f,.002f,.236f);
+        if(importedWeaponPrefab?.Invoke(owner.Gun.name))leftPalm=owner.Gun.name switch {
+            "MAC-10"=>new Vector3(-.043f,.007f,.051f),
+            "MP9"=>new Vector3(-.030f,-.056f,.073f),
+            "MP7"=>new Vector3(-.037f,-.058f,.145f),
+            "MP5-SD"=>new Vector3(-.032f,.018f,.214f),
+            "UMP-45"=>new Vector3(-.027f,-.023f,.193f),
+            "P90"=>new Vector3(-.035f,-.046f,.051f),
+            "PP-Bizon"=>new Vector3(-.031f,-.017f,.194f),
+            _=>leftPalm
         };
+        if(owner.Gun.name=="AK-47"&&importedWeaponPrefab?.Invoke(owner.Gun.name)){
+            rightPalm+=new Vector3(.021f,-.018f,-.038f);
+            leftPalm+=new Vector3(-.019f,-.015f,.077f);
+        }
         var rightWrist=rotation*(rightPalm-rightPose*new Vector3(0,0,.050f)*scale);
         var leftWrist=rotation*(leftPalm-leftPose*new Vector3(-.011f,0,.049f)*scale);
         for(int i=0;i<3;i++){
@@ -213,19 +370,22 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         heldRightRotation=rotation*rightPose*rightRest;
         heldLeftRotation=rotation*leftPose*leftRest;
         SetHand(AvatarIKGoal.RightHand,AvatarIKHint.RightElbow,grip+rightWrist,heldRightRotation,shoulder+axes.rotation*new Vector3(.15f,-.30f,-.08f),0f);
-        if(action=="Pack reloading")return;
         SetHand(AvatarIKGoal.LeftHand,AvatarIKHint.LeftElbow,grip+leftWrist,heldLeftRotation,other+axes.rotation*new Vector3(-.14f,-.31f,.06f),0f);
     }
 
     void LateUpdate(){
-        if(!owner||!owner.Alive||ikFrame!=Time.frameCount)return;
+        if(!owner)return;
+        if(ikFrame!=Time.frameCount)return;
         // O Animator resolve o alcance; aplicar a orientação aos ossos finais evita a
         // diferença de eixos entre seus alvos humanoides e as palmas desta malha.
-        if(holding){rightHand.rotation=heldRightRotation;if(action!="Pack reloading")leftHand.rotation=heldLeftRotation;}
+        if(holding){
+            rightHand.rotation=heldRightRotation;
+            leftHand.rotation=heldLeftRotation;
+        }
         if(gripShape>=0)gripSkin.SetBlendShapeWeight(gripShape,holding?100f:0f);
         if(crouchPose!=null&&rig.isInitialized){
             if(owner.Traversal!=TraversalKind.None)crouchPose.ApplyTraversal(owner);
-            else if(locomotion==null)prop.position+=owner.Airborne||owner.LandingTime>0f?crouchPose.ApplyAir(owner):crouchPose.Apply();
+            else prop.position+=owner.Airborne||owner.LandingTime>0f?crouchPose.ApplyAir(owner):crouchPose.Apply();
         }
         if(!smoke||!smoke.gameObject.activeSelf)return;
         smoke.SetPositionAndRotation(Vector3.Lerp(rightHand.position,prop.position,.4f)+owner.transform.forward*.045f,owner.transform.rotation);
@@ -236,8 +396,6 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         rig.SetIKPosition(hand,position);rig.SetIKRotation(hand,rotation);
         rig.SetIKHintPositionWeight(elbow,.75f);rig.SetIKHintPosition(elbow,hint);
     }
-
-    static Transform BuildWeapon(Morro map,Transform parent,int slot)=>WeaponVisuals.Build(map,parent,slot);
 
     public static Transform BuildThrowable(Morro map,Transform parent,int type){
         if(type==0)return BuildSmoke(map,parent);

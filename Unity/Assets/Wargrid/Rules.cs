@@ -2,18 +2,30 @@ using UnityEngine;
 using System.Collections.Generic;
 
 namespace Wargrid {
+internal enum HitRegion { Chest, Head, Arms, Legs }
+
 public sealed class Magazine {
-    public readonly int capacity, damage;
+public readonly int capacity, damage;
     public readonly float interval, duration, spread;
     public readonly string name,ammunition;
+    internal WeaponSpec Spec{get;}
+    public bool IsMelee=>Spec!=null&&Spec.IsMelee;
     public int loaded, reserve;
     public float ready, finish;
     public Magazine(string n,int size,int stock,int power,float gap,float time,float dispersion,string ammo="PADRÃO"){
         name=n;ammunition=ammo;capacity=loaded=size;reserve=stock;damage=power;interval=gap;duration=time;spread=dispersion;
     }
-    public int DamageFor(bool headshot)=>headshot?Mathf.RoundToInt(damage*1.75f):damage;
+    internal Magazine(WeaponSpec spec):this(spec.Name,spec.Capacity,spec.Reserve,spec.Damage,spec.Interval,spec.Reload,spec.Spread,
+        spec.IsMelee?"CORPO A CORPO":WeaponCatalog.Labels[(int)spec.Group]){Spec=spec;}
+    public int DamageFor(bool headshot)=>DamageFor(headshot?HitRegion.Head:HitRegion.Chest);
+    internal int DamageFor(HitRegion region)=>IsMelee?damage:Mathf.RoundToInt(damage*(region switch {
+        HitRegion.Head=>1.75f,
+        HitRegion.Arms=>.60f,
+        HitRegion.Legs=>.50f,
+        _=>1f
+    }));
     public bool Reload(float t){
-        if(finish>0 || loaded==capacity || reserve<=0)return false;
+if(IsMelee || finish>0 || loaded==capacity || reserve<=0)return false;
         finish=t+duration; return true;
     }
     public void Tick(float t){
@@ -21,15 +33,22 @@ public sealed class Magazine {
         int transfer=Mathf.Min(capacity-loaded,reserve);
         loaded+=transfer; reserve-=transfer; finish=0;
     }
-    public bool Fire(float t){
+    internal bool WantsTrigger(bool held,bool pressed)=>Spec?.Automatic==true?held||pressed:pressed;
+    public bool Fire(float t,float continuousFrame=0f){
         Tick(t);
-        if(finish>0 || t<ready || loaded==0)return false;
-        loaded--; ready=t+interval; return true;
+        if(finish>0 || t+0.00001f<ready || (!IsMelee&&loaded==0))return false;
+        if(!IsMelee)loaded--;
+        // Keep the due time for a sustained stream instead of rounding each delay up to a frame.
+        ready=Mathf.Max(ready,t-continuousFrame)+interval; return true;
     }
+    internal static WeaponSpec DefaultSpec(int slot)=>slot switch {
+        0=>WeaponCatalog.Groups[(int)WeaponGroup.Rifles][0],
+        1=>WeaponCatalog.Groups[(int)WeaponGroup.Pistols][0],
+        2=>WeaponCatalog.Groups[(int)WeaponGroup.Smgs][2],
+        _=>throw new System.ArgumentOutOfRangeException(nameof(slot))
+    };
     public static Magazine[] Loadout()=>new[]{
-        new Magazine("TRGL-7",30,90,28,.112f,1.9f,.009f,"PULSO MÉDIO"),
-        new Magazine("VPR-9",12,36,37,.24f,1.25f,.012f,"IMPACTO PESADO"),
-        new Magazine("VLT-9",36,108,18,.078f,1.65f,.022f,"PULSO LEVE")};
+        new Magazine(DefaultSpec(0)),new Magazine(DefaultSpec(1)),new Magazine(DefaultSpec(2))};
 }
 public sealed class CoreRules {
     public readonly int[] links={0,0};
@@ -52,6 +71,12 @@ public sealed class CoreRules {
     public bool Dock(int id,int team,int s,Vector3 point){
         if(ended||carrier!=id||id<0||!Allowed(team,s))return false;
         ground=point;owner=team;carrier=-1;site=s;progress=0;return true;
+    }
+    public bool elimination;
+    public void CheckTeams(int blue,int red,bool solo){
+        if(ended||solo||(blue>0&&red>0))return;
+        ended=elimination=true;
+        winner=blue>0?0:red>0?1:-1;
     }
     public void Step(float dt,bool ally,bool enemy,int remover){
         if(ended)return;

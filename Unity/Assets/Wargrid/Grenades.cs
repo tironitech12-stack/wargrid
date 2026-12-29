@@ -8,7 +8,8 @@ public partial class Match {
     int[] stock;
     float nextThrow;
     sealed class Grenade {
-        public int type;
+        public int type,serial;
+        public Operator sender;
         public Transform model;
         public Vector3 v,p;
         public float fuse,age,life;
@@ -53,7 +54,7 @@ public partial class Match {
     void ThrowType(int type){
         if(stock[type]<=0||clock<nextThrow||!hero.Alive)return;
         stock[type]--;nextThrow=clock+.9f;
-        var g=new Grenade{p=hero.Eye,v=Quaternion.Euler(pitch-12,yaw,0)*Vector3.forward*19,type=type,fuse=1.65f};
+        var g=new Grenade{sender=hero,serial=++grenadeSerial,p=hero.Eye,v=Quaternion.Euler(pitch-12,yaw,0)*Vector3.forward*19,type=type,fuse=1.65f};
         g.model=OperatorPresentation.BuildThrowable(map,round,type);
         g.model.position=g.p;
         effects.Add(g);
@@ -159,7 +160,7 @@ public partial class Match {
             if(g.fireDamageAt.TryGetValue(p,out float next)&&clock<next)continue;
             if(!TouchesFire(g,p.Pos))continue;
             g.fireDamageAt[p]=clock+FireDamageInterval;
-            Damage(p,FireDamage,hero,environmental:true);
+            Damage(p,FireDamage,g.sender??hero,environmental:true);
         }
     }
 
@@ -198,11 +199,11 @@ public partial class Match {
         }
         PaintBurst(g);
         Sound(g.p,.55f);
-        if(g.type<2)return;
+        if(LanGuest||g.type<2)return;
         foreach(var p in actors){
             if(!p.Alive||Physics.Linecast(g.p,p.Eye,Morro.Mask))continue;
             float dist=Vector3.Distance(g.p,p.Eye);
-            if(g.type==3&&dist<9)Damage(p,Mathf.RoundToInt(145*(1-dist/9)),hero);
+            if(g.type==3&&dist<9)Damage(p,Mathf.RoundToInt(145*(1-dist/9)),g.sender??hero);
             if(g.type==2&&dist<19&&!Smoky(g.p,p.Eye)){
                 float facing=Vector3.Dot((p==hero?cam.transform.forward:p.transform.forward),(g.p-p.Eye).normalized);
                 p.blind=Mathf.Max(p.blind,clock+(facing>.25f?4:.85f)*(1-dist/19));
@@ -299,13 +300,16 @@ public partial class Match {
             float life=g.age, roll=i*67f, width=1, height=1;
             Color color=Color.white;
             if(g.type==0){
-                float spread=Mathf.Min(1,life*1.55f);
+                float spread=Mathf.Clamp01(SmokeRadius(g)/(5f*SmokeRadiusScale));
                 float radius=Mathf.Sqrt((float)i/g.wisps.Length)*3.7f*SmokeRadiusScale;
                 position+=Quaternion.Euler(0,life*7.5f,0)*radial*(spread*radius);
-                position.y+=(SmokeOffsetY+1.05f*SmokeRadiusScale*Mathf.Sin(i*13+life))*spread;
-                width=height=spread*(5.2f+.5f*Mathf.Sin(angle))*SmokeRadiusScale;
+                float swell=Mathf.Sin(i*13f+life*(.48f+.11f*(i%5)));
+                position.y+=Mathf.Max(.35f,SmokeOffsetY+.84f*SmokeRadiusScale*swell)*Mathf.Min(1,life*2f);
+                width=spread*(4.9f+.5f*Mathf.Sin(angle)+.23f*swell)*SmokeRadiusScale;
+                height=width*(.86f+.1f*Mathf.Sin(angle+life*.6f));
+                color=Color.Lerp(new Color(.60f,.65f,.69f),new Color(.98f,.95f,.87f),Mathf.Clamp01((position.y-g.p.y)/3f));
                 color.a=Mathf.SmoothStep(0,1,Mathf.Clamp01(g.life*.7f));
-                roll+=life*8;
+                roll+=life*(i%2==0?4f:-5f);
             }else if(g.type==2){
                 position.y+=.38f;
                 width=height=(1.5f+i*1.2f)*(1+life*3f);
@@ -315,19 +319,20 @@ public partial class Match {
                 width=height=1.9f+life*6;
                 color=new Color(1f,.84f,.54f,Mathf.Clamp01(1-life*6f));
             }else if(i<17){
-                float distance=life*(5f+i%5*.9f);
+                float distance=(1f-Mathf.Exp(-life*3.5f))*(2.1f+i%5*.46f);
                 position+=radial*distance;
                 position.y+=Mathf.Max(.1f,.25f+life*(2f+i%4*.65f)-life*life*6f);
-                width=.12f;height=.46f;
+                width=.058f;height=Mathf.Lerp(.52f,.07f,Mathf.Clamp01(life*2.4f));
                 color=new Color(1f,.79f,.45f,Mathf.Clamp01(1-life*2.25f));
                 var screen=cam.transform.InverseTransformDirection(radial+Vector3.up*.35f);
                 roll=-Mathf.Atan2(screen.x,screen.y)*Mathf.Rad2Deg;
             }else{
                 position+=radial*(.2f+life*(1.7f+i%4*.47f));
-                position.y+=.2f+life*(.35f+i%3*.2f);
+                position.y+=.2f+life*(.75f+i%3*.32f);
                 width=(.7f+life*2.7f)*(1f+(i%3)*.23f);
                 height=width*.64f;
-                color=new Color(.74f,.65f,.51f,Mathf.Clamp01(life*7f)*Mathf.Clamp01(g.life*1.7f));
+                color=Color.Lerp(new Color(1f,.72f,.37f),new Color(.56f,.52f,.46f),Mathf.Clamp01(life*3.4f));
+                color.a=Mathf.Clamp01(life*9f)*Mathf.Clamp01(g.life*1.7f);
             }
             t.SetPositionAndRotation(position,cam.transform.rotation*Quaternion.Euler(0,0,roll));
             t.localScale=new Vector3(width,height,1);

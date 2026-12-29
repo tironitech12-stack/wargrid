@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Wargrid {
 public class Operator:MonoBehaviour {
     public const int MaxHealth=180, KitHealing=55;
-    public int id,team,hp=MaxHealth,slot,kills,target=-1;
+    public int id,team,hp=MaxHealth,slot,kills,damageDealt,shots,hits,target=-1;
     public int MedicalKits{get;private set;}=2;
     public int UseMedicalKit(){
         if(!Alive||hp>=MaxHealth||MedicalKits<=0)return 0;
@@ -14,6 +14,19 @@ public class Operator:MonoBehaviour {
     public float vertical,think,shootAt,blind,lastSeen,plan,angle,step,hurt,stuck,dropLock;
     public Vector3 goal,heading,old,seen;
     public bool low;
+    internal bool humanPlayer;
+    internal float lanPitch;
+    internal Vector3 replicaVelocity;
+    internal void Replica(Vector3 pos,float facing,bool crouching,bool air,float dy,float landing,float strength,int kits,float dt){
+        Vector3 delta=pos-Pos;
+        replicaVelocity=delta/Mathf.Max(dt,.001f);
+        low=crouching;Airborne=air;vertical=dy;LandingTime=landing;LandingStrength=strength;
+        airTime=air?airTime+dt:0;
+        MedicalKits=kits;angle=facing;
+        SetHeight(low?1.28f:TraversalMotor.StandingHeight);
+        transform.SetPositionAndRotation(pos,Quaternion.Euler(0,facing,0));
+        Footstep(delta,dt,!air);
+    }
     public Magazine[] guns=Magazine.Loadout();
     public Magazine Gun=>guns[slot];
     public CharacterController motor;
@@ -108,10 +121,13 @@ public class Operator:MonoBehaviour {
     public float LandingStrength{get;private set;}
     readonly TraversalMotor traversal=new();
     bool compact;
-    public TraversalKind Traversal=>traversal.Kind;
-    public float TraversalProgress=>traversal.Progress;
-    public Vector3 TraversalContact=>traversal.Contact;
-    public Vector3 TraversalForward=>traversal.Forward;
+    internal TraversalKind replicaTraversal;
+    internal float replicaProgress;
+    internal Vector3 replicaContact,replicaForward;
+    public TraversalKind Traversal=>replicaTraversal!=TraversalKind.None?replicaTraversal:traversal.Kind;
+    public float TraversalProgress=>replicaTraversal!=TraversalKind.None?replicaProgress:traversal.Progress;
+    public Vector3 TraversalContact=>replicaTraversal!=TraversalKind.None?replicaContact:traversal.Contact;
+    public Vector3 TraversalForward=>replicaTraversal!=TraversalKind.None?replicaForward:traversal.Forward;
     void SetHeight(float height){
         if(Mathf.Approximately(motor.height,height))return;
         motor.height=height;motor.center=Vector3.up*height*.5f;

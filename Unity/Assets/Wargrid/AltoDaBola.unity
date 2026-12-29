@@ -154,6 +154,14 @@ MonoBehaviour:
   rubroVisualPrefab: {fileID: 1539756942587571745, guid: ddb1d4c27565f174d9030ad29f441212, type: 3}
   walkFootstep: {fileID: 8300000, guid: 6354d2c3e1de2714488a473f8096eb80, type: 3}
   runFootstep: {fileID: 0}
+  mac10VisualPrefab: {fileID: 2252243769766805203, guid: db0140921ddd6614ea668efd99963035, type: 3}
+  mp9VisualPrefab: {fileID: 2607554059730406879, guid: 748c84ce9464c26409ee8d444496e54c, type: 3}
+  mp7VisualPrefab: {fileID: 4534073956891408041, guid: 88636d920c70ed449a089941b25ba25c, type: 3}
+  mp5sdVisualPrefab: {fileID: 6796147449146283853, guid: 91b8a1422552f1f44baa4bb41712d626, type: 3}
+  ump45VisualPrefab: {fileID: 8564358597460896360, guid: ce008af940067314da4c318a3bb14142, type: 3}
+  p90VisualPrefab: {fileID: 7239790507269372697, guid: ae5bd5b527372624eb7fb5a18d35cfe9, type: 3}
+  ppBizonVisualPrefab: {fileID: 4640859387593403577, guid: c35ef661790ede548a36ff056c4aceb7, type: 3}
+  ak47VisualPrefab: {fileID: 242267963807180122, guid: 69d176499d564a543b38779f9d04f2e5, type: 3}
 --- !u!4 &1020618740
 Transform:
   m_ObjectHideFlags: 0

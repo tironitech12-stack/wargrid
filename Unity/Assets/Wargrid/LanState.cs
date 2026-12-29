@@ -1,0 +1,165 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+namespace Wargrid {
+public partial class Match {
+    struct ReplicaState {
+        public Vector3 position;
+        public float facing,look,dy,land,strength,throwTime;
+        public bool low,air,aim;
+        public int kits,throwType;
+    }
+    readonly ReplicaState[] replicas=new ReplicaState[32];
+    readonly bool[] liveGrenades=new bool[13];
+    int remoteDamage;
+    bool remoteHeadshot;
+    Vector3 remoteAttacker;
+    bool stateReady;
+
+    void PublishLan(){
+        if(clock<nextState&&!rules.ended)return;
+        nextState=clock+1f/30;
+        var w=Packet(3);
+        w.Write(clock);w.Write(rules.remaining);w.Write(rules.ended);w.Write(rules.elimination);
+        w.Write(rules.contested);w.Write(rules.winner);w.Write(rules.carrier);w.Write(rules.site);
+        w.Write(rules.owner);w.Write(rules.thief);w.Write(rules.progress);w.Write(rules.removing);
+        w.Write(rules.links[0]);w.Write(rules.links[1]);Put(w,rules.ground);
+        w.Write(peerRecoil);w.Write(peerCooldown);w.Write(remoteDamage);w.Write(remoteHeadshot);Put(w,remoteAttacker);
+        foreach(int count in peerStock)w.Write((byte)count);
+        foreach(var p in actors){
+            Put(w,p.Pos);w.Write(p.transform.eulerAngles.y);
+            w.Write((byte)p.hp);w.Write((byte)p.slot);w.Write((byte)p.MedicalKits);
+            w.Write((ushort)p.kills);w.Write(p.damageDealt);w.Write(p.shots);w.Write(p.hits);
+            w.Write((byte)p.Traversal);
+            if(p.Traversal!=TraversalKind.None){
+                w.Write(p.TraversalProgress);Put(w,p.TraversalContact);Put(w,p.TraversalForward);
+            }
+            w.Write(p.low);w.Write(p.Airborne);w.Write(p.vertical);w.Write(p.LandingTime);w.Write(p.LandingStrength);
+            w.Write(p.id==0?ads:p.id==1?Held(Keys.Aim):p.target>=0);
+            w.Write(p.id==0?pitch-recoil:p.id==1?peerPitch-peerRecoil:p.lanPitch);
+            if(p.id<2){
+                float start=p.id==0?smokePoseAt:peerThrowAt;
+                w.Write(start<0?-1:clock-start);w.Write((byte)(p.id==0?queuedThrowable:peerType));
+            }
+            if(p.id==1){
+                w.Write(p.blind);w.Write(p.hurt);
+                foreach(var g in p.guns){w.Write(g.loaded);w.Write(g.reserve);w.Write(g.finish);}
+            }
+        }
+        w.Write((byte)effects.Count);
+        foreach(var g in effects){
+            w.Write((byte)g.serial);w.Write((byte)g.type);Put(w,g.p);
+            w.Write(g.wisps!=null);w.Write(g.age);w.Write(g.life);
+        }
+        w.Write((byte)feed.Count);
+        foreach(var f in feed){w.Write(f.until);w.Write(f.label);}
+        SendLan();
+    }
+    static int Index(BinaryReader r,int max){
+        int i=r.ReadInt32();
+        if(i< -1||i>=max)throw new InvalidDataException();
+        return i;
+    }
+    void ReadState(BinaryReader r){
+        clock=Number(r);rules.remaining=Number(r);rules.ended=r.ReadBoolean();rules.elimination=r.ReadBoolean();
+        rules.contested=r.ReadBoolean();rules.winner=Index(r,2);rules.carrier=Index(r,actors.Count);rules.site=Index(r,6);
+        rules.owner=Index(r,2);rules.thief=Index(r,actors.Count);rules.progress=Number(r);rules.removing=Number(r);
+        rules.links[0]=r.ReadInt32();rules.links[1]=r.ReadInt32();rules.ground=Get(r);
+        recoil=Number(r);nextThrow=Number(r);lastShotDamage=r.ReadInt32();lastHeadshot=r.ReadBoolean();damageOrigin=Get(r);
+        for(int i=0;i<4;i++)stock[i]=r.ReadByte();
+        aliveBlue=aliveRed=0;
+        foreach(var p in actors){
+            ref var s=ref replicas[p.id];
+            s.position=Get(r);s.facing=Number(r);
+            int hp=r.ReadByte();p.slot=r.ReadByte();s.kits=r.ReadByte();
+            if(p.slot>=p.guns.Length||hp>Operator.MaxHealth)throw new InvalidDataException();
+            if(p==hero&&hp<p.hp)damageUntil=clock+.85f;
+            if(hp<p.hp&&hp>0)ShowBloodSpray(new ShotHit{point=p.Eye-Vector3.up*.26f,normal=-p.transform.forward},p.transform.forward);
+            p.hp=hp;p.kills=r.ReadUInt16();p.damageDealt=r.ReadInt32();
+            int shots=r.ReadInt32(),hits=r.ReadInt32();
+            if(shots>p.shots){
+                PlayWeaponReport(p);
+                if(operatorVisuals[p.id])operatorVisuals[p.id].Fire();
+            }
+            if(p==hero&&hits>p.hits)marker=clock+.36f;
+            p.shots=shots;p.hits=hits;
+            p.replicaTraversal=(TraversalKind)r.ReadByte();
+            if(p.replicaTraversal!=TraversalKind.None){
+                p.replicaProgress=Number(r);p.replicaContact=Get(r);p.replicaForward=Get(r);
+            }
+            s.low=r.ReadBoolean();s.air=r.ReadBoolean();s.dy=Number(r);s.land=Number(r);s.strength=Number(r);
+            s.aim=r.ReadBoolean();s.look=Number(r);
+            if(p.id<2){
+                float elapsed=Number(r);s.throwType=r.ReadByte();
+                if(s.throwType>3)throw new InvalidDataException();
+                if(elapsed>=0&&elapsed<.56f&&(s.throwTime<=0||elapsed<s.throwTime)&&operatorVisuals[p.id])
+                    operatorVisuals[p.id].PrepareThrowVisual(s.throwType);
+                s.throwTime=elapsed;
+            }
+            if(p==hero){
+                p.blind=Number(r);p.hurt=Number(r);
+                foreach(var gun in p.guns){gun.loaded=r.ReadInt32();gun.reserve=r.ReadInt32();gun.finish=Number(r);}
+            }
+            if(!p.Alive){if(p.gameObject.activeSelf)p.gameObject.SetActive(false);continue;}
+            if(p.team==0)aliveBlue++;else aliveRed++;
+        }
+        ReadGrenades(r);
+        feed.Clear();int messages=r.ReadByte();
+        if(messages>4)throw new InvalidDataException();
+        for(int i=0;i<messages;i++)feed.Add((Number(r),r.ReadString()));
+        stateReady=true;
+        if(rules.ended){paused=false;Unlock(true);}
+    }
+    void ReadGrenades(BinaryReader r){
+        Array.Clear(liveGrenades,0,liveGrenades.Length);
+        int count=r.ReadByte();
+        if(count>12)throw new InvalidDataException();
+        for(int i=0;i<count;i++){
+            int id=r.ReadByte(),type=r.ReadByte();
+            if(id<1||id>12||type>3||liveGrenades[id])throw new InvalidDataException();
+            liveGrenades[id]=true;
+            var pos=Get(r);bool burst=r.ReadBoolean();float age=Number(r),life=Number(r);
+            Grenade g=null;
+            foreach(var current in effects)if(current.serial==id){g=current;break;}
+            if(g==null){
+                g=new Grenade{type=type,serial=id,model=OperatorPresentation.BuildThrowable(map,round,type)};
+                effects.Add(g);
+            }
+            g.p=pos;
+            if(g.wisps==null){
+                g.model.position=pos;
+                if(burst)Burst(g);
+            }
+            g.age=age;g.life=life;
+        }
+        for(int i=effects.Count-1;i>=0;i--){
+            var g=effects[i];
+            if(liveGrenades[g.serial])continue;
+            if(g.wisps!=null)ClearBurst(i);
+            else {Destroy(g.model.gameObject);effects.RemoveAt(i);}
+        }
+    }
+    void GuestFrame(float dt){
+        if(!stateReady)return;
+        float blend=1-Mathf.Exp(-dt*32);
+        foreach(var p in actors){
+            if(!p.Alive)continue;
+            var s=replicas[p.id];
+            var pos=Vector3.Lerp(p.Pos,s.position,(p.Pos-s.position).sqrMagnitude>4?1:blend);
+            float facing=p==hero&&p.Traversal==TraversalKind.None?yaw:Mathf.LerpAngle(p.angle,s.facing,blend);
+            p.Replica(pos,facing,s.low,s.air,s.dy,s.land,s.strength,s.kits,dt);
+            var view=operatorVisuals[p.id];
+            if(!view)continue;
+            if(p.id<2)view.ThrowPose(s.throwTime);
+            view.Pose(p==hero?pitch-recoil:s.look,s.aim,Mathf.Clamp01(Flat(p.replicaVelocity).magnitude/(p.id<2?SprintSpeed:5.9f)),dt);
+        }
+        if(hero.Alive){
+            if(paused)SendControls(Vector2.zero,false,false,false,false,false,false,false,false,false,false);
+            else Controls(dt);
+        }else Spectate(dt);
+        DrawCore();
+        foreach(var g in effects)if(g.wisps!=null)PaintBurst(g);
+    }
+}
+}

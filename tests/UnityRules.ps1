@@ -2,6 +2,8 @@
 $ErrorActionPreference='Stop'
 $src=Get-Content "$PSScriptRoot/../Unity/Assets/Wargrid/Rules.cs" -Raw
 $src=$src.Replace('using UnityEngine;','using System.Numerics;').Replace('Vector3.zero','Vector3.Zero').Replace('Mathf.Min','System.Math.Min')
+$src=$src.Replace('Mathf.Max','System.Math.Max').Replace('Mathf.RoundToInt','(int)System.Math.Round')
+$src+=Get-Content "$PSScriptRoot/../Unity/Assets/Wargrid/WeaponCatalog.cs" -Raw
 Add-Type -TypeDefinition $src
 foreach($gun in [Wargrid.Magazine]::Loadout()){
     $stock=$gun.loaded+$gun.reserve
@@ -34,3 +36,22 @@ $r=[Wargrid.CoreRules]::new()
 $r.Step(420,$false,$false,-1)
 if(!$r.ended -or $r.winner -ne -1){throw 'draw'}
 Write-Output 'PASS CORE'
+
+$r=[Wargrid.CoreRules]::new()
+$r.CheckTeams(1,0,$true)
+$r.CheckTeams(1,1,$false)
+if($r.ended){throw 'premature elimination'}
+$r.CheckTeams(0,2,$false)
+if(!$r.elimination -or $r.winner -ne 1){throw 'red win'}
+$r=[Wargrid.CoreRules]::new()
+$r.CheckTeams(0,0,$false)
+if(!$r.ended -or $r.winner -ne -1){throw 'mutual elimination'}
+$r=[Wargrid.CoreRules]::new()
+if(!$r.Take(0) -or !$r.Dock(0,0,1,$p)){throw 'setup'}
+$r.Step(1,$false,$true,1)
+$r.Step(1,$true,$true,1)
+$r.Step(1,$false,$true,1)
+if($r.carrier -ge 0){throw 'steal reset'}
+$r.Step(1,$false,$true,1)
+if($r.carrier -ne 1 -or $r.site -ne -1){throw 'steal'}
+Write-Output 'PASS elimination + steal'
