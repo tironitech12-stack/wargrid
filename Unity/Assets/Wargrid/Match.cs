@@ -105,7 +105,9 @@ public partial class Match:MonoBehaviour {
         Cursor.lockState=free||Application.isMobilePlatform?CursorLockMode.None:CursorLockMode.Locked;
         Cursor.visible=free;
     }
+    int lanRound;
     void Menu(){
+        lanRound=0;
         if(LanActive||menuPage==MenuPage.Lan){CloseLan();menuPage=MenuPage.Modes;}
         playing=paused=false;Unlock(true);
         if(round)round.gameObject.SetActive(false);
@@ -119,7 +121,7 @@ public partial class Match:MonoBehaviour {
         bots=Mathf.Clamp(total,0,31);level=Mathf.Clamp(difficulty,0,2);
         if(!LanActive){PlayerPrefs.SetInt("bots",bots);PlayerPrefs.SetInt("level",level);}
         if(round){round.gameObject.SetActive(false);Destroy(round.gameObject);}
-        round=new GameObject("Treino").transform;
+        round=new GameObject(lanRound>0?"LAN "+lanRound:"Treino").transform;
         effects.Clear();actors.Clear();fingers.Clear();rules=new CoreRules();
         heldAutomaticWeapon=null;
         watched=null;feed.Clear();redDotActive=false;damageUntil=0;

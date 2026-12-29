@@ -401,9 +401,13 @@ public partial class Match {
                 if(Button(new(108,461,470,62),"CONFIGURAR TREINO    »",true,22))menuPage=MenuPage.Training;
                 Panel(new(630,252,570,300),ink);Panel(new(630,252,570,5),cyan);
                 Text(new(658,276,510,43),"MULTIPLAYER",30,Color.white,true);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                Text(new(658,325,510,100),"Para jogar em rede local, use a versão para Windows.",18,Color.white,true);
+#else
                 Text(new(658,325,510,70),"Jogue com um amigo na mesma rede Wi-Fi ou por cabo.",18,Color.white,true);
                 if(Button(new(658,395,510,58),"REDE LOCAL  /  LAN    »",true,22)){menuPage=MenuPage.Lan;BrowseLan();}
                 if(Button(new(658,463,510,58),"LOBBY ONLINE POR CÓDIGO",false,18))menuPage=MenuPage.Lobby;
+#endif
                 return;
             }
             if(menuPage==MenuPage.Lobby){
@@ -486,9 +490,17 @@ public partial class Match {
             string title=paused?(LanActive?"REDE LOCAL  •  JOGO EM CURSO":"PAUSA"):bots==0&&!hero.Alive?"ELIMINADO":rules.winner<0?"EMPATE":rules.winner==hero.team?"VITÓRIA":"DERROTA";
             Text(new(mid-270,H/2-158,540,78),title,46,amber);
             Text(new(mid-270,H/2-80,540,55),hero.kills+" ABATES   /   "+hero.damageDealt+" DANO   /   "+Accuracy(hero)+" ACERTO",18,Color.white);
-            if(!paused)Text(new(mid-260,H/2-30,520,25),rules.elimination?"ELIMINAÇÃO":rules.remaining<=0?"TEMPO ESGOTADO":bots==0&&!hero.Alive?"TREINO ENCERRADO":"CORE ATIVADO",15,cyan);
-            if(Button(new(mid-205,H/2,410,67),paused?"CONTINUAR":LanActive?"VOLTAR À REDE LOCAL":"JOGAR DE NOVO",true)){
-                if(paused){paused=false;Unlock(false);}else if(LanActive){Menu();menuPage=MenuPage.Lan;BrowseLan();}else {Menu();menuPage=MenuPage.Arsenal;}
+            if(!paused)Text(new(mid-260,H/2-30,520,25),(lanRound>0?$"LAN  /  RODADA {lanRound}  •  ":"")+(rules.elimination?"ELIMINAÇÃO":rules.remaining<=0?"TEMPO ESGOTADO":bots==0&&!hero.Alive?"TREINO ENCERRADO":"CORE ATIVADO"),15,cyan);
+            var replayButton=new Rect(mid-205,H/2,410,67);
+            if(lanRound>0&&rules.ended){
+                if(wantsReplay){
+                    Panel(replayButton,steel);
+                    Text(replayButton,peerWantsReplay?"REINICIANDO…":"AGUARDANDO O OUTRO JOGADOR…",17,Color.white);
+                }else if(Button(replayButton,peerWantsReplay?"ACEITAR REVANCHE LAN":"JOGAR DE NOVO NA LAN",true)){
+                    RequestReplay();
+                }
+            }else if(Button(replayButton,paused?"CONTINUAR":"JOGAR DE NOVO",true)){
+                if(paused){paused=false;Unlock(false);}else {Menu();menuPage=MenuPage.Arsenal;}
             }
             if(Button(new(mid-205,H/2+82,410,60),"VOLTAR AO MENU"))Menu();
             return;

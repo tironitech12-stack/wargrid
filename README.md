@@ -10,6 +10,8 @@ Abra **Jogar.cmd** para jogar no Windows ou **Editar.cmd** para abrir o projeto 
 
 Cada pessoa joga em uma equipe. Com zero bots é um duelo. Com 30 bots é 16 × 16. A partida usa armas iniciais iguais para os dois jogadores. Não precisa de internet nem de conta. A primeira pessoa a entrar ocupa a vaga. Use uma rede de confiança.
 
+Ao final, clique em **Jogar de novo na LAN**. O outro jogador pode escolher **Aceitar revanche LAN**. A nova partida começa na mesma sala, com as mesmas equipes, bots e dificuldade, assim que ambos confirmarem.
+
 Se a sala não aparecer, tente o IP direto. Verifique se o roteador permite a comunicação entre dispositivos e se o Wargrid pode se comunicar na rede privada. A partida usa UDP 47777 e a descoberta usa UDP 47778. Esc abre o menu sem parar a partida. Se alguém sair, a sala fecha.
 
 ## Treino

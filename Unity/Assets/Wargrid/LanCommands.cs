@@ -27,18 +27,21 @@ public partial class Match {
     bool Held(Keys key)=>(keys&key)!=0;
 
     void StartLanRound(int count,int difficulty){
+        wantsReplay=peerWantsReplay=false;
+        deadline=Time.realtimeSinceStartup+45;
         peerReady=stateReady=false;remoteDamage=0;remoteHeadshot=false;
         keys=0;remoteUse=peerPending=false;peerThrowAt=-1;peerCooldown=0;peerYaw=180;peerPitch=4;
         peerRecoil=nextState=0;grenadeSerial=0;peerVelocity=Vector3.zero;peerAxis=Vector2.zero;
         peerMotorOwner=null;interact=ads=false;lastControl=Time.unscaledTime;
         Array.Clear(replicas,0,replicas.Length);
+        lanRound++;
         Begin(count+1,difficulty);
         Array.Copy(stock,peerStock,4);
         if(LanGuest){
             foreach(var p in actors)p.motor.enabled=false;
             Packet(5);SendLan();
         }
-        Toast(LanHost?"REDE LOCAL  /  AZUL":"REDE LOCAL  /  RUBRO");
+        Toast($"LAN  /  RODADA {lanRound}  /  {(LanHost?"AZUL":"RUBRO")}");
     }
     BinaryWriter Packet(byte kind){
         outgoing.Position=0;
@@ -69,6 +72,11 @@ public partial class Match {
             reader.BaseStream.Position=0;reader.BaseStream.SetLength(n);
             buffer.ReadBytesSafe(ref data,n);
             byte kind=reader.ReadByte();
+            // The final snapshot, both votes and the restart use the same ordered channel.
+            if(kind==6&&n==1){
+                if(playing&&rules.ended)peerWantsReplay=true;
+                return;
+            }
             if(LanHost){
                 if(kind==5&&n==1&&playing){peerReady=true;return;}
                 if(kind!=2||n!=20||!playing||rules.ended)return;
@@ -79,7 +87,7 @@ public partial class Match {
                 peerSelected=reader.ReadByte();
                 if(peerSelected>3)throw new InvalidDataException();
                 lastControl=Time.unscaledTime;
-            }else if(kind==1&&!playing){
+            }else if(kind==1&&(!playing||rules.ended&&wantsReplay&&peerWantsReplay)){
                 int count=reader.ReadByte(),difficulty=reader.ReadByte();
                 if(count>30||difficulty>2||count%2!=0)throw new InvalidDataException();
                 StartLanRound(count,difficulty);

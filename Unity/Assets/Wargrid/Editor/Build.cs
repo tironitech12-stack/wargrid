@@ -53,6 +53,13 @@ public static class WargridBuild {
     }
     static void CheckShot(Magazine g,float t){if(!g.Fire(t))throw new Exception("shot");}
     public static void Windows()=>Build(BuildTarget.StandaloneWindows64,"Windows/Wargrid.exe");
+    public static void Web(){
+        var previous=PlayerSettings.WebGL.compressionFormat;
+        try{
+            PlayerSettings.WebGL.compressionFormat=WebGLCompressionFormat.Disabled;
+            Build(BuildTarget.WebGL,"Web");
+        }finally{PlayerSettings.WebGL.compressionFormat=previous;}
+    }
     public static void Android(){
         PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;

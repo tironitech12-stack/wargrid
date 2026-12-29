@@ -8,8 +8,8 @@ using UnityEngine;
 
 namespace Wargrid {
 public partial class Match {
-    const ushort LanPort=47777,BeaconPort=47778,Protocol=103;
-    const string Beacon="WARGRID-LAN-103";
+    const ushort LanPort=47777,BeaconPort=47778,Protocol=104;
+    const string Beacon="WARGRID-LAN-104";
     enum LanRole { None,Host,Guest }
     LanRole lanRole;
     bool LanHost=>lanRole==LanRole.Host;
@@ -23,6 +23,13 @@ public partial class Match {
     string lanAddress="",lanStatus="",localIPs="";
     int lanBots,lanLevel=1,savedBots,savedLevel;
     bool connected,lost,beginPending,wasBackground;
+    bool wantsReplay,peerWantsReplay;
+
+    void RequestReplay(){
+        if(!LanActive||!connected||lost||!playing||!rules.ended||wantsReplay)return;
+        wantsReplay=true;
+        Packet(6);SendLan();
+    }
     ulong otherId;
     float deadline,advertiseAt;
     static bool LocalIP(IPAddress ip){
@@ -159,12 +166,13 @@ public partial class Match {
         Menu();menuPage=MenuPage.Lan;BrowseLan();lanStatus=reason;
     }
     void PollLan(){
+        if(lanRound>0&&!LanActive){LanExit("Sala encerrada. Crie ou escolha outra sala.");return;}
         float now=Time.realtimeSinceStartup;
         if(LanActive&&(lost||!net||!net.IsListening||(LanGuest&&!playing||LanHost&&playing&&!peerReady)&&now>deadline)){
-            if(playing&&rules.ended){CloseLan();return;}
+            if(playing&&rules.ended){LanExit("O outro jogador saiu. Crie ou escolha outra sala.");return;}
             LanExit("Conexão encerrada. Confira o IP e a versão do jogo.");return;
         }
-        if(beginPending){
+        if(beginPending||LanHost&&playing&&rules.ended&&wantsReplay&&peerWantsReplay){
             beginPending=false;
             StartLanRound(lanBots,lanLevel);
             var msg=Packet(1);msg.Write((byte)lanBots);msg.Write((byte)lanLevel);SendLan();
