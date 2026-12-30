@@ -1,0 +1,30 @@
+#wg-lobby {position:fixed;inset:0;z-index:20;overflow:auto;background:linear-gradient(110deg,#091421f7,#0c192ee8);color:#f4f8ff;font:16px Arial,sans-serif;line-height:1.4;box-sizing:border-box}
+#unity-container:has(#wg-lobby:not([hidden])) {transform:none;position:fixed;inset:0;background:#10171d}
+#unity-container:has(#wg-lobby:not([hidden])) #unity-footer {display:none}
+#wg-lobby * {box-sizing:border-box}
+#wg-lobby main {max-width:960px;padding:clamp(12px,3vw,32px);margin:auto}
+#wg-lobby header,#wg-lobby .row,#teams div div {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#wg-lobby header {border-bottom:1px solid #345064;padding-bottom:16px;letter-spacing:1px}
+#wg-lobby em,#wg-lobby h1 {color:#ffb119;font-style:normal}
+#wg-lobby article {margin:2vh auto 0;padding:clamp(12px,3vw,30px);background:#0c1a2c;border-top:4px solid #ffb119;box-shadow:0 16px 42px #0003}
+#wg-lobby #welcome {max-width:470px}
+#wg-lobby h1 {margin:0 0 12px;font-size:clamp(23px,4vw,34px)}
+#wg-lobby small,#wg-lobby label,#wg-lobby .ok {font-weight:700;color:#73e5ff;letter-spacing:1px}
+#wg-lobby p,#wg-lobby .divider {color:#b7c7d8;font-size:14px;margin:8px 0 14px}
+#wg-lobby .divider {text-align:center;letter-spacing:1px;margin-top:18px}
+#wg-lobby input,#wg-lobby button {padding:12px 16px;border:1px solid #35546b;border-radius:4px;background:#203b53;color:white;font:700 16px Arial,sans-serif}
+#wg-lobby input {background:#081425;width:100%;min-width:0;margin-top:5px}
+#wg-lobby #code {text-transform:uppercase;letter-spacing:3px;margin:0}
+#wg-lobby button {cursor:pointer}
+#wg-lobby button:hover {filter:brightness(1.2)}
+#wg-lobby button:disabled {opacity:.55;cursor:default}
+#wg-lobby .primary {color:#111923;background:#ffb119;border-color:#ffb119}
+#wg-lobby #quick,#wg-lobby #create {flex:1;padding:12px 5px}
+#wg-lobby output {display:block;text-align:center;color:#ffcd6c;font-weight:700;padding:12px;overflow-wrap:anywhere}
+#teams {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:12px 0 22px;max-height:49vh;overflow:auto}
+#teams>div {background:#101f34;padding:12px;color:#73e5ff}
+#teams>div+div {color:#ff807d}
+#teams div div {padding:8px 0;border-bottom:1px solid #294159;color:white;flex-wrap:wrap;font-size:15px;overflow-wrap:anywhere}
+#teams span {color:#9eb5c7;font-size:12px}
+@media(max-width:600px){#teams {gap:6px}#teams>div{padding:6px}#wg-lobby button{padding:10px;font-size:14px}#teams div div{font-size:13px;gap:4px}}
+@media(max-height:540px){#wg-lobby main{padding:10px}#wg-lobby header{padding-bottom:5px}#wg-lobby article{margin:6px auto;padding:10px}#teams{max-height:35vh}}

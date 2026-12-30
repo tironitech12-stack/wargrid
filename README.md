@@ -2,6 +2,19 @@
 
 Abra **Jogar.cmd** para jogar no Windows ou **Editar.cmd** para abrir o projeto Unity 6.7 LTS. A cena é `Unity/Assets/Wargrid/AltoDaBola.unity`. A geometria é criada ao entrar no modo Play. A instalação local usa o disco D para a engine, os caches e os builds.
 
+## Multiplayer pelo navegador
+
+Abra [Wargrid Web](https://wargrid.fly.dev/), selecione **Jogar agora → Lobby online** e escolha um nick de 3 a 14 letras, números, hífens ou sublinhados. O navegador guarda o último nick usado. Cada nick é exclusivo dentro da sala e não exige cadastro.
+
+- **Partida rápida** procura uma sala pública aberta. Se não houver vagas, abre uma nova.
+- **Criar sala privada** gera um código de seis caracteres. Use **Copiar convite** para compartilhar o link. Ao abrir o lobby pelo link, o código já estará preenchido.
+- A ordem de entrada alterna entre Azul e Rubro, com 2 a 32 pessoas e até 16 por lado. Não há bots no modo online.
+- Cada convidado confirma **Estou pronto**. O anfitrião seleciona **Iniciar partida** e mantém a aba ativa durante o jogo. No fim, use **Voltar ao lobby** para disputar outra rodada.
+
+O servidor encaminha comandos e estados por WebSocket seguro. O navegador do anfitrião simula a partida. Se ele sair durante a rodada, os demais voltam ao lobby e o próximo jogador assume a sala. As salas ficam em memória em uma única máquina Fly e encerram quando ela reinicia. O modo é indicado para partidas casuais.
+
+Para testar o servidor localmente, use Node 22 ou superior e execute `npm ci` e `npm test` em `deploy/online`. Para gerar o jogo com o módulo Web do Unity instalado, execute `deploy/Web.ps1` na raiz do projeto. O Dockerfile usa `deploy/web.tar.gz`, atualizado por esse script. Mantenha apenas uma máquina para esse serviço enquanto as salas estiverem em memória.
+
 ## Rede local no Windows
 
 1. Abra a mesma versão do jogo nos dois computadores, conectados à mesma rede privada por Wi-Fi ou cabo. Em **Jogar agora**, escolha **Rede local / LAN**.

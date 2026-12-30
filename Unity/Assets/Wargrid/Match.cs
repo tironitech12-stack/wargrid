@@ -107,6 +107,7 @@ public partial class Match:MonoBehaviour {
     }
     int lanRound;
     void Menu(){
+        if(WebActive)EndWeb(false);
         lanRound=0;
         if(LanActive||menuPage==MenuPage.Lan){CloseLan();menuPage=MenuPage.Modes;}
         playing=paused=false;Unlock(true);
@@ -119,15 +120,15 @@ public partial class Match:MonoBehaviour {
 
     public void Begin(int total,int difficulty){
         bots=Mathf.Clamp(total,0,31);level=Mathf.Clamp(difficulty,0,2);
-        if(!LanActive){PlayerPrefs.SetInt("bots",bots);PlayerPrefs.SetInt("level",level);}
+        if(!LanActive&&!WebActive){PlayerPrefs.SetInt("bots",bots);PlayerPrefs.SetInt("level",level);}
         if(round){round.gameObject.SetActive(false);Destroy(round.gameObject);}
-        round=new GameObject(lanRound>0?"LAN "+lanRound:"Treino").transform;
+        round=new GameObject(WebActive?"Online":lanRound>0?"LAN "+lanRound:"Treino").transform;
         effects.Clear();actors.Clear();fingers.Clear();rules=new CoreRules();
         heldAutomaticWeapon=null;
         watched=null;feed.Clear();redDotActive=false;damageUntil=0;
         clock=yaw=marker=nextThrow=recoil=toastUntil=0;pitch=4;selected=0;stock=new[]{2,1,2,1};
-        int playerTeam=LanActive?0:rubroVisualPrefab?avatarTeam:0;
-        if(playerTeam==1||LanGuest)yaw=180f;
+        int playerTeam=LanActive||WebActive?0:rubroVisualPrefab?avatarTeam:0;
+        if(playerTeam==1||LanGuest||WebActive&&webId%2==1)yaw=180f;
         heroVisual=null;smokePoseAt=-1f;pendingSmoke=false;
         operatorVisuals.Clear();shotHitboxes.Clear();lastShotDamage=0;lastHeadshot=false;
         OperatorPresentation azulFit=null,rubroFit=null;
@@ -137,8 +138,8 @@ public partial class Match:MonoBehaviour {
             p.transform.SetParent(round);p.Setup(map,i,team,Morro.Spawn(team,i/2));actors.Add(p);
             p.angle=team==0?0:180;
             p.transform.rotation=Quaternion.Euler(0,p.angle,0);
-            if(LanActive&&i<2){
-                p.name=i==0?"Anfitrião":"Convidado";
+            if(WebActive||LanActive&&i<2){
+                p.name=WebActive?webNames[i]:i==0?"Anfitrião":"Convidado";
                 p.humanPlayer=true;
                 p.guns=new[]{new Magazine(Magazine.DefaultSpec(0)),new Magazine(Magazine.DefaultSpec(1)),new Magazine(WeaponCatalog.Knife)};
             }else if(i==0)p.guns=CreateTrainingLoadout();
@@ -156,9 +157,9 @@ public partial class Match:MonoBehaviour {
             }
             operatorVisuals.Add(presentation);
             shotHitboxes.Add(new ShotHitboxes(p,presentation?presentation.GetComponent<Animator>():null));
-            if(i==(LanGuest?1:0))heroVisual=presentation;
+            if(i==(WebActive?webId:LanGuest?1:0))heroVisual=presentation;
         }
-        hero=actors[LanGuest?1:0];
+        hero=actors[WebActive?webId:LanGuest?1:0];
         core=map.Part(round,new(0,1,0),Vector3.one*.72f,"FFA314");
         map.Part(core,Vector3.zero,Vector3.one*1.18f,"332D25").localRotation=Quaternion.Euler(0,45,0);
         playing=true;paused=false;Unlock(false);Physics.SyncTransforms();
@@ -166,16 +167,18 @@ public partial class Match:MonoBehaviour {
     }
     void Toast(string s){notice=s;toastUntil=clock+2.4f;}
     void Update(){
+        PollWeb();
         PollLan();
+        if(WebActive&&!webReady)return;
         if(!playing||rules.ended)return;
         if(LanHost&&!peerReady)return;
         if(Input.GetKeyDown(KeyCode.Escape)){paused=!paused;Unlock(paused);}
-        if(paused&&!LanActive)return;
+        if(paused&&!LanActive&&!WebActive)return;
         float dt=Mathf.Min(Time.deltaTime,.065f);
-        if(LanGuest){GuestFrame(dt);return;}
+        if(WebGuest||LanGuest){GuestFrame(dt);return;}
         clock+=dt;
         if(hero.Alive&&!paused)Controls(dt);
-        else if(LanActive&&hero.Alive){
+        else if((WebActive||LanActive)&&hero.Alive){
             interact=false;ads=false;UpdateThrowPose();
             ResolveFall(hero,hero.Move(Vector3.zero,hero.low,false,yaw,dt));
             if(heroVisual)heroVisual.Pose(pitch,false,0,dt);
@@ -184,7 +187,7 @@ public partial class Match:MonoBehaviour {
             if(!p.Alive)continue;
 
             p.Gun.Tick(clock);
-            if(LanHost&&p.id==1)RemoteFrame(p,dt);
+            if(IsRemote(p))RemoteFrame(p,dt);
             else if(p.id!=0)Brain(p,dt);
         }
         Effects(dt);
@@ -198,7 +201,7 @@ public partial class Match:MonoBehaviour {
             if(bots==0)rules.ended=true;
             else if(!rules.ended)Spectate(dt);
         }
-        if(LanHost)PublishLan();
+        if(WebHost||LanHost)PublishLan();
         if(rules.ended){paused=false;Unlock(true);}
     }
     int lastShotDamage;
@@ -209,7 +212,7 @@ public partial class Match:MonoBehaviour {
         if(!p.Alive||(!environmental&&p.team==by.team&&p!=by))return;
         if(by.team!=p.team){
             by.damageDealt+=Mathf.Min(amount,p.hp);
-            if(LanHost&&p.id==1)remoteAttacker=by.Pos;
+            if(IsRemote(p))inputs[p.id].attacker=by.Pos;
             if(p==hero){damageOrigin=by.Pos;damageUntil=clock+.85f;}
         }
         p.hp=Mathf.Max(0,p.hp-amount);p.hurt=clock+.28f;
@@ -402,7 +405,7 @@ headshot|=critical;
             Damage(hit.actor,damage,p);
         }
         if(totalDealt>0)p.hits++;
-        if(LanHost&&p.id==1&&totalDealt>0){remoteDamage=totalDealt;remoteHeadshot=headshot;}
+        if(IsRemote(p)&&totalDealt>0){inputs[p.id].damage=totalDealt;inputs[p.id].headshot=headshot;}
         if(p==hero&&totalDealt>0){lastShotDamage=totalDealt;lastHeadshot=headshot;marker=clock+.36f;}
     }
     static Vector3 Flat(Vector3 v)=>new(v.x,0,v.z);
@@ -412,7 +415,7 @@ headshot|=critical;
         bool blue=false,red=false;int removal=-1;
         foreach(var p in actors){
             if(!p.Alive)continue;
-            bool use=p==hero?interact:!LanHost||p.id!=1||remoteUse;
+            bool use=p==hero?interact:!IsRemote(p)||inputs[p.id].remoteUse;
             if(rules.site>=0){
                 if(Flat(p.Pos-rules.ground).sqrMagnitude>49)continue;
                 if(p.team==0)blue=true;else red=true;

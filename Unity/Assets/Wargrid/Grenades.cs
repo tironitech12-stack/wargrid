@@ -199,7 +199,7 @@ public partial class Match {
         }
         PaintBurst(g);
         Sound(g.p,.55f);
-        if(LanGuest||g.type<2)return;
+        if(WebGuest||LanGuest||g.type<2)return;
         foreach(var p in actors){
             if(!p.Alive||Physics.Linecast(g.p,p.Eye,Morro.Mask))continue;
             float dist=Vector3.Distance(g.p,p.Eye);

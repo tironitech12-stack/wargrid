@@ -11,22 +11,22 @@ public partial class Match {
         public int kits,throwType;
     }
     readonly ReplicaState[] replicas=new ReplicaState[32];
-    readonly bool[] liveGrenades=new bool[13];
-    int remoteDamage;
-    bool remoteHeadshot;
-    Vector3 remoteAttacker;
+    readonly bool[] liveGrenades=new bool[193];
     bool stateReady;
 
     void PublishLan(){
         if(clock<nextState&&!rules.ended)return;
-        nextState=clock+1f/30;
+        nextState=clock+1f/(WebActive?15:30);
         var w=Packet(3);
         w.Write(clock);w.Write(rules.remaining);w.Write(rules.ended);w.Write(rules.elimination);
         w.Write(rules.contested);w.Write(rules.winner);w.Write(rules.carrier);w.Write(rules.site);
         w.Write(rules.owner);w.Write(rules.thief);w.Write(rules.progress);w.Write(rules.removing);
         w.Write(rules.links[0]);w.Write(rules.links[1]);Put(w,rules.ground);
-        w.Write(peerRecoil);w.Write(peerCooldown);w.Write(remoteDamage);w.Write(remoteHeadshot);Put(w,remoteAttacker);
-        foreach(int count in peerStock)w.Write((byte)count);
+        for(int i=1;i<(WebActive?actors.Count:2);i++){
+            var input=inputs[i];
+            w.Write(input.peerRecoil);w.Write(input.peerCooldown);w.Write(input.damage);w.Write(input.headshot);Put(w,input.attacker);
+            foreach(int count in input.peerStock)w.Write((byte)count);
+        }
         foreach(var p in actors){
             Put(w,p.Pos);w.Write(p.transform.eulerAngles.y);
             w.Write((byte)p.hp);w.Write((byte)p.slot);w.Write((byte)p.MedicalKits);
@@ -36,13 +36,14 @@ public partial class Match {
                 w.Write(p.TraversalProgress);Put(w,p.TraversalContact);Put(w,p.TraversalForward);
             }
             w.Write(p.low);w.Write(p.Airborne);w.Write(p.vertical);w.Write(p.LandingTime);w.Write(p.LandingStrength);
-            w.Write(p.id==0?ads:p.id==1?Held(Keys.Aim):p.target>=0);
-            w.Write(p.id==0?pitch-recoil:p.id==1?peerPitch-peerRecoil:p.lanPitch);
-            if(p.id<2){
-                float start=p.id==0?smokePoseAt:peerThrowAt;
-                w.Write(start<0?-1:clock-start);w.Write((byte)(p.id==0?queuedThrowable:peerType));
+            var input=inputs[p.id];
+            w.Write(p.id==0?ads:IsRemote(p)?input.Held(Keys.Aim):p.target>=0);
+            w.Write(p.id==0?pitch-recoil:IsRemote(p)?input.peerPitch-input.peerRecoil:p.lanPitch);
+            if(WebActive||p.id<2){
+                float start=p.id==0?smokePoseAt:input.peerThrowAt;
+                w.Write(start<0?-1:clock-start);w.Write((byte)(p.id==0?queuedThrowable:input.peerType));
             }
-            if(p.id==1){
+            if(IsRemote(p)){
                 w.Write(p.blind);w.Write(p.hurt);
                 foreach(var g in p.guns){w.Write(g.loaded);w.Write(g.reserve);w.Write(g.finish);}
             }
@@ -66,8 +67,11 @@ public partial class Match {
         rules.contested=r.ReadBoolean();rules.winner=Index(r,2);rules.carrier=Index(r,actors.Count);rules.site=Index(r,6);
         rules.owner=Index(r,2);rules.thief=Index(r,actors.Count);rules.progress=Number(r);rules.removing=Number(r);
         rules.links[0]=r.ReadInt32();rules.links[1]=r.ReadInt32();rules.ground=Get(r);
-        recoil=Number(r);nextThrow=Number(r);lastShotDamage=r.ReadInt32();lastHeadshot=r.ReadBoolean();damageOrigin=Get(r);
-        for(int i=0;i<4;i++)stock[i]=r.ReadByte();
+        for(int id=1;id<(WebActive?actors.Count:2);id++){
+            if(id!=hero.id){r.BaseStream.Position+=29;continue;}
+            recoil=Number(r);nextThrow=Number(r);lastShotDamage=r.ReadInt32();lastHeadshot=r.ReadBoolean();damageOrigin=Get(r);
+            for(int i=0;i<4;i++)stock[i]=r.ReadByte();
+        }
         aliveBlue=aliveRed=0;
         foreach(var p in actors){
             ref var s=ref replicas[p.id];
@@ -90,14 +94,14 @@ public partial class Match {
             }
             s.low=r.ReadBoolean();s.air=r.ReadBoolean();s.dy=Number(r);s.land=Number(r);s.strength=Number(r);
             s.aim=r.ReadBoolean();s.look=Number(r);
-            if(p.id<2){
+            if(WebActive||p.id<2){
                 float elapsed=Number(r);s.throwType=r.ReadByte();
                 if(s.throwType>3)throw new InvalidDataException();
                 if(elapsed>=0&&elapsed<.56f&&(s.throwTime<=0||elapsed<s.throwTime)&&operatorVisuals[p.id])
                     operatorVisuals[p.id].PrepareThrowVisual(s.throwType);
                 s.throwTime=elapsed;
             }
-            if(p==hero){
+            if(WebActive?p.id>0:p==hero){
                 p.blind=Number(r);p.hurt=Number(r);
                 foreach(var gun in p.guns){gun.loaded=r.ReadInt32();gun.reserve=r.ReadInt32();gun.finish=Number(r);}
             }
@@ -114,10 +118,10 @@ public partial class Match {
     void ReadGrenades(BinaryReader r){
         Array.Clear(liveGrenades,0,liveGrenades.Length);
         int count=r.ReadByte();
-        if(count>12)throw new InvalidDataException();
+        if(count>(WebActive?192:12))throw new InvalidDataException();
         for(int i=0;i<count;i++){
             int id=r.ReadByte(),type=r.ReadByte();
-            if(id<1||id>12||type>3||liveGrenades[id])throw new InvalidDataException();
+            if(id<1||id>(WebActive?192:12)||type>3||liveGrenades[id])throw new InvalidDataException();
             liveGrenades[id]=true;
             var pos=Get(r);bool burst=r.ReadBoolean();float age=Number(r),life=Number(r);
             Grenade g=null;
@@ -151,8 +155,8 @@ public partial class Match {
             p.Replica(pos,facing,s.low,s.air,s.dy,s.land,s.strength,s.kits,dt);
             var view=operatorVisuals[p.id];
             if(!view)continue;
-            if(p.id<2)view.ThrowPose(s.throwTime);
-            view.Pose(p==hero?pitch-recoil:s.look,s.aim,Mathf.Clamp01(Flat(p.replicaVelocity).magnitude/(p.id<2?SprintSpeed:5.9f)),dt);
+            if(WebActive||p.id<2)view.ThrowPose(s.throwTime);
+            view.Pose(p==hero?pitch-recoil:s.look,s.aim,Mathf.Clamp01(Flat(p.replicaVelocity).magnitude/(WebActive||p.id<2?SprintSpeed:5.9f)),dt);
         }
         if(hero.Alive){
             if(paused)SendControls(Vector2.zero,false,false,false,false,false,false,false,false,false,false);

@@ -118,7 +118,7 @@ public partial class Match {
         if(scoped)sensitivity/=OpticMagnification(hero.Gun.Spec);yaw+=look.x*sensitivity;pitch=Mathf.Clamp(pitch-look.y*sensitivity,-68,68);
         recoil=Mathf.MoveTowards(recoil,0,dt*7);
         var rotation=Quaternion.Euler(0,yaw,0);
-        if(LanGuest){
+        if(WebGuest||LanGuest){
             if(hero.Traversal!=TraversalKind.None||heroVisual&&(heroVisual.IsSwapping||heroVisual.HandsOccupied))ads=scoped=false;
             SendControls(axis,run,low,jump,fire,firePressed,swap,reload,drop,launch,heal,scoped);
             ApplyAimCamera(scoped,rotation,dt);
@@ -402,7 +402,9 @@ public partial class Match {
                 Panel(new(630,252,570,300),ink);Panel(new(630,252,570,5),cyan);
                 Text(new(658,276,510,43),"MULTIPLAYER",30,Color.white,true);
 #if UNITY_WEBGL && !UNITY_EDITOR
-                Text(new(658,325,510,100),"Para jogar em rede local, use a versão para Windows.",18,Color.white,true);
+                Text(new(658,325,510,60),"Crie uma sala ou entre com um código.",18,Color.white,true);
+                Text(new(658,401,510,28),"ONLINE  •  ATÉ 16 × 16",16,cyan,true);
+                if(Button(new(658,461,510,62),"LOBBY ONLINE    »",true,22))OpenWeb();
 #else
                 Text(new(658,325,510,70),"Jogue com um amigo na mesma rede Wi-Fi ou por cabo.",18,Color.white,true);
                 if(Button(new(658,395,510,58),"REDE LOCAL  /  LAN    »",true,22)){menuPage=MenuPage.Lan;BrowseLan();}
@@ -480,19 +482,21 @@ public partial class Match {
             Text(new(W-507,H-103,455,34),"Defenda cada conexão para vencer.",17,Color.white,true);
             return;
         }
-        if(LanActive&&!rules.ended&&(LanGuest&&!stateReady||LanHost&&!peerReady)){
+        if(WebActive&&(!webReady||WebGuest&&!stateReady)||LanActive&&!rules.ended&&(LanGuest&&!stateReady||LanHost&&!peerReady)){
             Panel(new(0,0,W,H),ink);
             Text(new(mid-390,H/2-36,780,72),"SINCRONIZANDO PARTIDA…",27,cyan);
             return;
         }
         if(paused||rules.ended){
             Panel(new(0,0,W,H),new Color(0,0,0,.56f));Panel(new(mid-282,H/2-175,564,350),ink);
-            string title=paused?(LanActive?"REDE LOCAL  •  JOGO EM CURSO":"PAUSA"):bots==0&&!hero.Alive?"ELIMINADO":rules.winner<0?"EMPATE":rules.winner==hero.team?"VITÓRIA":"DERROTA";
+            string title=paused?(WebActive?"ONLINE  •  EM CURSO":LanActive?"REDE LOCAL  •  JOGO EM CURSO":"PAUSA"):bots==0&&!hero.Alive?"ELIMINADO":rules.winner<0?"EMPATE":rules.winner==hero.team?"VITÓRIA":"DERROTA";
             Text(new(mid-270,H/2-158,540,78),title,46,amber);
             Text(new(mid-270,H/2-80,540,55),hero.kills+" ABATES   /   "+hero.damageDealt+" DANO   /   "+Accuracy(hero)+" ACERTO",18,Color.white);
             if(!paused)Text(new(mid-260,H/2-30,520,25),(lanRound>0?$"LAN  /  RODADA {lanRound}  •  ":"")+(rules.elimination?"ELIMINAÇÃO":rules.remaining<=0?"TEMPO ESGOTADO":bots==0&&!hero.Alive?"TREINO ENCERRADO":"CORE ATIVADO"),15,cyan);
             var replayButton=new Rect(mid-205,H/2,410,67);
-            if(lanRound>0&&rules.ended){
+            if(WebActive&&rules.ended){
+                if(Button(replayButton,"VOLTAR AO LOBBY",true)){EndWeb(true);Menu();return;}
+            }else if(lanRound>0&&rules.ended){
                 if(wantsReplay){
                     Panel(replayButton,steel);
                     Text(replayButton,peerWantsReplay?"REINICIANDO…":"AGUARDANDO O OUTRO JOGADOR…",17,Color.white);
@@ -560,7 +564,7 @@ public partial class Match {
             var y1=(safe.yMax-point.y)/scale;
             if(y1<130||y1>H-135)continue;
             Panel(new(x1-27,y1,54,19),ink);
-            Text(new(x1-27,y1,54,19),"BOT "+mate.id,11,cyan);
+            Text(new(x1-62,y1,124,19),mate.name,11,cyan);
             Panel(new(x1-27,y1+19,54f*mate.hp/Operator.MaxHealth,3),green);
         }
         var target=rules.carrier==hero.id?Destination(hero):CorePos;

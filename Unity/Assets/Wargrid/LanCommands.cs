@@ -11,32 +11,32 @@ public partial class Match {
     BinaryWriter writer;
     readonly byte[] incoming=new byte[8192];
     BinaryReader reader;
-    float nextState,lastControl;
+    float nextState;
     bool peerReady;
     int grenadeSerial;
-    readonly int[] peerStock=new int[4];
-    Operator peerMotorOwner;
-    Vector3 peerVelocity;
-    Vector2 peerStick,peerAxis;
-    float peerYaw,peerPitch,peerRecoil,peerThrowAt,peerCooldown;
-    bool peerPending,remoteUse;
-    int peerType,peerSelected;
+    sealed class RemoteInput {
+        public float lastControl,peerYaw,peerPitch=4,peerRecoil,peerThrowAt=-1,peerCooldown;
+        public int[] peerStock={2,1,2,1};
+        public Operator peerMotorOwner;
+        public Vector3 peerVelocity,attacker;
+        public Vector2 peerStick,peerAxis;
+        public bool peerPending,remoteUse,headshot;
+        public int peerType,peerSelected,damage;
+        public Keys keys;
+        public bool Held(Keys key)=>(keys&key)!=0;
+    }
+    readonly RemoteInput[] inputs=new RemoteInput[32];
     [Flags] enum Keys:ushort {Run=1,Low=2,Aim=4,Fire=8,Use=16,Jump=32,Shot=64,Swap=128,Reload=256,Drop=512,Throw=1024,Heal=2048,Left=4096,Scope=8192}
     const Keys Edges=Keys.Jump|Keys.Shot|Keys.Swap|Keys.Reload|Keys.Drop|Keys.Throw|Keys.Heal;
-    Keys keys;
-    bool Held(Keys key)=>(keys&key)!=0;
-
     void StartLanRound(int count,int difficulty){
         wantsReplay=peerWantsReplay=false;
         deadline=Time.realtimeSinceStartup+45;
-        peerReady=stateReady=false;remoteDamage=0;remoteHeadshot=false;
-        keys=0;remoteUse=peerPending=false;peerThrowAt=-1;peerCooldown=0;peerYaw=180;peerPitch=4;
-        peerRecoil=nextState=0;grenadeSerial=0;peerVelocity=Vector3.zero;peerAxis=Vector2.zero;
-        peerMotorOwner=null;interact=ads=false;lastControl=Time.unscaledTime;
+        peerReady=stateReady=false;
+        inputs[1]=new RemoteInput{peerYaw=180};
+        nextState=0;grenadeSerial=0;interact=ads=false;
         Array.Clear(replicas,0,replicas.Length);
         lanRound++;
         Begin(count+1,difficulty);
-        Array.Copy(stock,peerStock,4);
         if(LanGuest){
             foreach(var p in actors)p.motor.enabled=false;
             Packet(5);SendLan();
@@ -49,6 +49,7 @@ public partial class Match {
         writer.Write(kind);return writer;
     }
     void SendLan(){
+        if(WebActive){SendWeb(outgoing.GetBuffer(),(int)outgoing.Position);return;}
         if(!connected||!net||!net.IsListening)return;
         int length=(int)outgoing.Position;
         using var buffer=new FastBufferWriter(length,Allocator.Temp);
@@ -80,13 +81,7 @@ public partial class Match {
             if(LanHost){
                 if(kind==5&&n==1&&playing){peerReady=true;return;}
                 if(kind!=2||n!=20||!playing||rules.ended)return;
-                peerAxis=Vector2.ClampMagnitude(new Vector2(Number(reader),Number(reader)),1);
-                peerYaw=Mathf.Repeat(Number(reader),360);
-                peerPitch=Mathf.Clamp(Number(reader),-68,68);
-                keys=(keys&Edges)|(Keys)reader.ReadUInt16();
-                peerSelected=reader.ReadByte();
-                if(peerSelected>3)throw new InvalidDataException();
-                lastControl=Time.unscaledTime;
+                ReadControls(reader,inputs[1]);
             }else if(kind==1&&(!playing||rules.ended&&wantsReplay&&peerWantsReplay)){
                 int count=reader.ReadByte(),difficulty=reader.ReadByte();
                 if(count>30||difficulty>2||count%2!=0)throw new InvalidDataException();
@@ -110,48 +105,58 @@ public partial class Match {
         w.Write(axis.x);w.Write(axis.y);w.Write(Mathf.Repeat(yaw,360));w.Write(pitch);w.Write((ushort)k);w.Write((byte)selected);
         SendLan();
     }
+    void ReadControls(BinaryReader reader,RemoteInput input){
+        input.peerAxis=Vector2.ClampMagnitude(new Vector2(Number(reader),Number(reader)),1);
+        input.peerYaw=Mathf.Repeat(Number(reader),360);
+        input.peerPitch=Mathf.Clamp(Number(reader),-68,68);
+        input.keys=(input.keys&Edges)|(Keys)reader.ReadUInt16();
+        input.peerSelected=reader.ReadByte();
+        if(input.peerSelected>3)throw new InvalidDataException();
+        input.lastControl=Time.unscaledTime;
+    }
     void RemoteFrame(Operator p,float dt){
-        if(Time.unscaledTime-lastControl>.45f){keys=0;peerAxis=Vector2.zero;}
-        var visual=operatorVisuals[1];
-        var rotation=Quaternion.Euler(0,peerYaw,0);
-        bool aim=Held(Keys.Aim)&&!p.Gun.IsMelee;
-        peerRecoil=Mathf.MoveTowards(peerRecoil,0,dt*7);
-        int fall=MoveControlled(p,ref peerVelocity,ref peerMotorOwner,ref peerStick,peerYaw,peerAxis,
-            Held(Keys.Run),Held(Keys.Low),aim,Held(Keys.Jump),rotation,dt,clock-peerThrowAt>=.56f,out bool climbing,out float speed);
+        var input=inputs[p.id];
+        if(Time.unscaledTime-input.lastControl>.45f){input.keys=0;input.peerAxis=Vector2.zero;}
+        var visual=operatorVisuals[p.id];
+        var rotation=Quaternion.Euler(0,input.peerYaw,0);
+        bool aim=input.Held(Keys.Aim)&&!p.Gun.IsMelee;
+        input.peerRecoil=Mathf.MoveTowards(input.peerRecoil,0,dt*7);
+        int fall=MoveControlled(p,ref input.peerVelocity,ref input.peerMotorOwner,ref input.peerStick,input.peerYaw,input.peerAxis,
+            input.Held(Keys.Run),input.Held(Keys.Low),aim,input.Held(Keys.Jump),rotation,dt,clock-input.peerThrowAt>=.56f,out bool climbing,out float speed);
         if(!ResolveFall(p,fall))return;
-        remoteUse=Held(Keys.Use)&&!climbing;
+        input.remoteUse=input.Held(Keys.Use)&&!climbing;
         bool busy=climbing||visual&&(visual.IsSwapping||visual.HandsOccupied);
         if(!climbing){
-            if(Held(Keys.Swap)&&rules.carrier!=1&&!busy){p.Gun.finish=0;p.slot=(p.slot+1)%3;busy=true;}
-            if(Held(Keys.Drop)&&rules.carrier==1){rules.Drop(1,Flat(p.Pos));p.dropLock=clock+1.25f;}
-            if(Held(Keys.Reload)&&!busy)p.Gun.Reload(clock);
-            if(Held(Keys.Heal))p.UseMedicalKit();
-            if(Held(Keys.Throw)&&!busy&&clock>=peerCooldown&&peerStock[peerSelected]>0){
-                peerType=peerSelected;peerPending=true;peerThrowAt=clock;peerCooldown=clock+.9f;
-                if(visual)visual.PrepareThrowVisual(peerType);
+            if(input.Held(Keys.Swap)&&rules.carrier!=p.id&&!busy){p.Gun.finish=0;p.slot=(p.slot+1)%3;busy=true;}
+            if(input.Held(Keys.Drop)&&rules.carrier==p.id){rules.Drop(p.id,Flat(p.Pos));p.dropLock=clock+1.25f;}
+            if(input.Held(Keys.Reload)&&!busy)p.Gun.Reload(clock);
+            if(input.Held(Keys.Heal))p.UseMedicalKit();
+            if(input.Held(Keys.Throw)&&!busy&&clock>=input.peerCooldown&&input.peerStock[input.peerSelected]>0){
+                input.peerType=input.peerSelected;input.peerPending=true;input.peerThrowAt=clock;input.peerCooldown=clock+.9f;
+                if(visual)visual.PrepareThrowVisual(input.peerType);
             }
         }
-        float elapsed=clock-peerThrowAt;
-        if(peerPending&&elapsed>=OperatorPresentation.ReleaseTime){
-            peerPending=false;peerStock[peerType]--;
-            var g=new Grenade{sender=p,serial=++grenadeSerial,type=peerType,p=p.Eye,
-                v=Quaternion.Euler(peerPitch-12,peerYaw,0)*Vector3.forward*19,fuse=1.65f};
-            g.model=OperatorPresentation.BuildThrowable(map,round,peerType);
+        float elapsed=clock-input.peerThrowAt;
+        if(input.peerPending&&elapsed>=OperatorPresentation.ReleaseTime){
+            input.peerPending=false;input.peerStock[input.peerType]--;
+            var g=new Grenade{sender=p,serial=++grenadeSerial,type=input.peerType,p=p.Eye,
+                v=Quaternion.Euler(input.peerPitch-12,input.peerYaw,0)*Vector3.forward*19,fuse=1.65f};
+            g.model=OperatorPresentation.BuildThrowable(map,round,input.peerType);
             g.model.position=g.p;effects.Add(g);
         }
-        if(visual){visual.ThrowPose(elapsed);visual.Pose(peerPitch-peerRecoil,aim,speed,dt);}
-        if(!busy&&elapsed>=.56f&&p.Gun.WantsTrigger(Held(Keys.Fire),Held(Keys.Shot))){
-            var look=Quaternion.Euler(peerPitch-peerRecoil,peerYaw,0);
-            var off=aim&&Held(Keys.Scope)?rotation*new Vector3(0,0,.48f):look*new Vector3(Held(Keys.Left)?-.68f:.68f,.26f,aim?-1.6f:-3.4f);
-            float radius=aim&&Held(Keys.Scope)?.075f:.16f;
+        if(visual){visual.ThrowPose(elapsed);visual.Pose(input.peerPitch-input.peerRecoil,aim,speed,dt);}
+        if(!busy&&elapsed>=.56f&&p.Gun.WantsTrigger(input.Held(Keys.Fire),input.Held(Keys.Shot))){
+            var look=Quaternion.Euler(input.peerPitch-input.peerRecoil,input.peerYaw,0);
+            var off=aim&&input.Held(Keys.Scope)?rotation*new Vector3(0,0,.48f):look*new Vector3(input.Held(Keys.Left)?-.68f:.68f,.26f,aim?-1.6f:-3.4f);
+            float radius=aim&&input.Held(Keys.Scope)?.075f:.16f;
             var eye=p.Eye+off.normalized*(Physics.SphereCast(p.Eye,radius,off.normalized,out var wall,off.magnitude,Morro.Mask)?Mathf.Max(.05f,wall.distance-.04f):off.magnitude);
             var point=TraceShot(p,eye,look*Vector3.forward).point;
-            float spread=(p.Airborne?1.8f:p.low?.82f:1f)*(1+.38f*Mathf.Clamp01(peerVelocity.magnitude/MoveSpeed)+.055f*peerRecoil);
+            float spread=(p.Airborne?1.8f:p.low?.82f:1f)*(1+.38f*Mathf.Clamp01(input.peerVelocity.magnitude/MoveSpeed)+.055f*input.peerRecoil);
             int before=p.shots;
-            Fire(p,(point-p.Eye).normalized,p.Gun.spread*(aim?.38f:1)*spread,Held(Keys.Shot)?0:dt);
-            if(p.shots>before&&!p.Gun.IsMelee)peerRecoil=Mathf.Min(6,peerRecoil+(p.Gun.Spec?.Kick??1.05f)*(aim?.55f:1));
+            Fire(p,(point-p.Eye).normalized,p.Gun.spread*(aim?.38f:1)*spread,input.Held(Keys.Shot)?0:dt);
+            if(p.shots>before&&!p.Gun.IsMelee)input.peerRecoil=Mathf.Min(6,input.peerRecoil+(p.Gun.Spec?.Kick??1.05f)*(aim?.55f:1));
         }
-        keys&=~Edges;
+        input.keys&=~Edges;
     }
 }
 }

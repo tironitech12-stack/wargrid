@@ -1,4 +1,5 @@
 .godot/
+/deploy/online/node_modules/
 build/
 *.apk
 *.aab

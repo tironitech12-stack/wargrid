@@ -2,3 +2,6 @@
 !Dockerfile
 !deploy/wargrid.conf
 !deploy/web.tar.gz
+!deploy/online/package.json
+!deploy/online/package-lock.json
+!deploy/online/server.js
