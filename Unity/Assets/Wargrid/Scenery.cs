@@ -20,14 +20,46 @@ public partial class Match {
         if(relief)relief.SetLevel(scenery);
         map?.bairro.Quality(scenery);
     }
+    bool automatic;
+    float nextPerformanceSample,frameSeconds;
+    int sampleFrames,goodSamples,ceiling;
+    void LoadPreferences(){
+        lookSensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("lookSpeed",1),.25f,2);
+        aimSensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("aimSpeed",1),.25f,2);
+        bool light=Application.isMobilePlatform||Application.platform==RuntimePlatform.WebGLPlayer;
+        automatic=PlayerPrefs.GetInt("autoQuality",light?1:0)==1;
+        ceiling=Mathf.Clamp(PlayerPrefs.GetInt("scenery",light?1:2),0,3);
+    }
+    void AdaptQuality(){
+        if(!automatic||paused||!playing||rules.ended||!Application.isFocused){
+            nextPerformanceSample=0;return;
+        }
+        float now=Time.unscaledTime;
+        if(nextPerformanceSample==0){
+            nextPerformanceSample=now+5;frameSeconds=0;sampleFrames=goodSamples=0;return;
+        }
+        frameSeconds+=Mathf.Min(.2f,Time.unscaledDeltaTime);sampleFrames++;
+        if(now<nextPerformanceSample)return;
+        float fps=sampleFrames/Mathf.Max(.01f,frameSeconds);
+        bool mobile=Application.isMobilePlatform;
+        if(fps<(mobile?24:42)&&scenery>0)ApplyScenery(scenery-1);
+        goodSamples=fps>(mobile?28:56)?goodSamples+1:0;
+        if(goodSamples>=3&&scenery<ceiling){ApplyScenery(scenery+1);goodSamples=0;}
+        frameSeconds=0;sampleFrames=0;nextPerformanceSample=now+5;
+    }
+    void CloseGraphics(){
+        PlayerPrefs.SetFloat("aimSpeed",aimSensitivity);
+        PlayerPrefs.SetFloat("lookSpeed",lookSensitivity);
+        PlayerPrefs.Save();graphicsOpen=false;
+    }
     void DrawScenery(float mid){
-        float y=H*.5f-210;
+        float y=H*.5f-303;
         Panel(new(0,0,W,H),ink);
-        Panel(new(mid-360,y,720,420),steel);
-        Text(new(mid-350,y+21,700,42),"QUALIDADE GRÁFICA",26,Color.white);
+        Panel(new(mid-360,y,720,606),steel);
+        Text(new(mid-350,y+21,700,42),"GRÁFICOS E CONTROLES",26,Color.white);
         for(int i=0;i<4;i++){
-            if(Button(new(mid-326+i*166,y+85,154,52),Levels[i],i==scenery,19)){
-                ApplyScenery(i);
+            if(Button(new(mid-326+i*166,y+85,154,52),Levels[i],i==ceiling,19)){
+                ceiling=i;nextPerformanceSample=0;ApplyScenery(i);
                 PlayerPrefs.SetInt("scenery",i);PlayerPrefs.Save();
             }
         }
@@ -40,7 +72,20 @@ public partial class Match {
                 if(playing&&heroVisual&&hero.Alive)heroVisual.Outfit(i);
             }
         }
-        if(Button(new(mid-108,y+331,216,55),"VOLTAR"))graphicsOpen=false;
+        if(Button(new(mid-296,y+312,592,43),automatic?"ADAPTAR FPS   •   ATIVO    /    "+Levels[scenery]:"ADAPTAR FPS   •   DESLIGADO",false,17)){
+            automatic=!automatic;nextPerformanceSample=0;
+            if(!automatic)ApplyScenery(ceiling);
+            PlayerPrefs.SetInt("autoQuality",automatic?1:0);PlayerPrefs.Save();
+        }
+        void Slider(string label,float top,ref float value){
+            Text(new(mid-296,top,175,36),label,17,Color.white,true);
+            value=GUI.HorizontalSlider(new(mid-110,top+11,307,24),value,.25f,2f);
+            Text(new(mid+204,top,90,36),Mathf.RoundToInt(value*100)+"%",17,amber);
+        }
+        Slider("CÂMERA",y+373,ref lookSensitivity);
+        Slider("MIRA",y+424,ref aimSensitivity);
+        Text(new(mid-330,y+475,660,32),"Q ou roda do mouse   /   Trocar arma       V   /   Arma anterior",16,Color.white);
+        if(Button(new(mid-108,y+525,216,55),"VOLTAR"))CloseGraphics();
     }
     ParticleSystem dust;
     internal void Dust(Vector3 point,bool burst=false){

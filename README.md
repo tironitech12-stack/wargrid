@@ -2,6 +2,15 @@
 
 Abra **Jogar.cmd** para jogar no Windows ou **Editar.cmd** para abrir o projeto Unity 6.7 LTS. A cena é `Unity/Assets/Wargrid/AltoDaBola.unity`. A geometria é criada ao entrar no modo Play. A instalação local usa o disco D para a engine, os caches e os builds.
 
+## Ajustes e controles
+
+Abra **Ajustes** na tela inicial ou durante a pausa. Os controles de sensibilidade da câmera e da mira são independentes. Com **Adaptar FPS** ativo, a qualidade selecionada é o limite máximo. O jogo reduz os detalhes quando o desempenho cai e aguarda três medições estáveis para subir um nível. A cor do uniforme só aparece para quem a escolheu.
+
+- **Q** avança uma arma e a roda do mouse percorre o equipamento nos dois sentidos. **V** volta à última arma usada.
+- **R** recarrega. A barra acima da munição mostra o progresso. A troca de arma interrompe a recarga.
+- **1 a 4** selecionam o arremessável e **G** lança. **F** troca o ombro da câmera.
+- No minimapa, a seta branca mostra a direção da câmera. As letras nos terminais correspondem às do mapa. O arco vermelho indica a direção de onde veio o dano.
+
 ## Multiplayer pelo navegador
 
 Abra [Wargrid Web](https://wargrid.fly.dev/), selecione **Jogar agora → Lobby online** e escolha um nick de 3 a 14 letras, números, hífens ou sublinhados. O navegador guarda o último nick usado. Cada nick é exclusivo dentro da sala e não exige cadastro.

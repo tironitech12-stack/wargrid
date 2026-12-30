@@ -160,7 +160,7 @@ public partial class Match {
             if(g.fireDamageAt.TryGetValue(p,out float next)&&clock<next)continue;
             if(!TouchesFire(g,p.Pos))continue;
             g.fireDamageAt[p]=clock+FireDamageInterval;
-            Damage(p,FireDamage,g.sender??hero,environmental:true);
+            Damage(p,FireDamage,g.sender??hero,environmental:true,source:8);
         }
     }
 
@@ -207,7 +207,7 @@ public partial class Match {
         foreach(var p in actors){
             if(!p.Alive||Physics.Linecast(g.p,p.Eye,Morro.Mask))continue;
             float dist=Vector3.Distance(g.p,p.Eye);
-            if(g.type==3&&dist<9)Damage(p,Mathf.RoundToInt(145*(1-dist/9)),g.sender??hero);
+            if(g.type==3&&dist<9)Damage(p,Mathf.RoundToInt(145*(1-dist/9)),g.sender??hero,source:9);
             if(g.type==2&&dist<19&&!Smoky(g.p,p.Eye)){
                 float facing=Vector3.Dot((p==hero?cam.transform.forward:p.transform.forward),(g.p-p.Eye).normalized);
                 p.blind=Mathf.Max(p.blind,clock+(facing>.25f?4:.85f)*(1-dist/19));

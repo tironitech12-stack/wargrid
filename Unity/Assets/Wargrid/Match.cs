@@ -11,6 +11,8 @@ public partial class Match:MonoBehaviour {
     public CoreRules rules;
     Morro map; Streets streets; Transform round,core;
     Camera cam; Operator hero;
+    internal Camera SceneCamera=>cam;
+    internal float MatchTime=>clock;
     [SerializeField] GameObject heroVisualPrefab,rubroVisualPrefab;
     [SerializeField] AudioClip walkFootstep,runFootstep;
     [Header("Modelos 3D do arsenal")]
@@ -61,7 +63,8 @@ public partial class Match:MonoBehaviour {
         sun.color=sun.useColorTemperature?Color.white:new Color(1,.785f,.57f);
         sun.intensity=1.1f;sun.shadowBias=.034f;sun.shadowNormalBias=.29f;
         sun.shadowStrength=.72f;RenderSettings.sun=sun;
-        ApplyScenery(PlayerPrefs.GetInt("scenery",Application.isMobilePlatform||Application.platform==RuntimePlatform.WebGLPlayer?1:2));
+        LoadPreferences();
+        ApplyScenery(ceiling);
         RenderSettings.ambientMode=AmbientMode.Trilight;
         RenderSettings.ambientSkyColor=new Color(.52f,.60f,.72f);
         RenderSettings.ambientEquatorColor=new Color(.42f,.45f,.52f);
@@ -69,7 +72,7 @@ public partial class Match:MonoBehaviour {
         RenderSettings.fog=true;RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogStartDistance=39;RenderSettings.fogEndDistance=173;
         RenderSettings.fogColor=new Color(.92f,.76f,.64f);
         relief=gameObject.AddComponent<SurfaceRelief>();relief.SetLevel(scenery);
-        map=new Morro(transform);streets=new Streets();
+        map=new Morro(transform);BuildRadar();streets=new Streets();
         if(TryGetComponent<AltoDaBolaBackdrop>(out var backdrop))backdrop.Build(cam,RenderSettings.fogColor);
         mist=Cloud(false);flame=Cloud(true);
         for(int i=0;i<voices.Length;i++){
@@ -138,6 +141,7 @@ public partial class Match:MonoBehaviour {
         fallen.Clear();chips.Clear();marks.Clear();markCount=0;map.panes.Reset();
         effects.Clear();actors.Clear();fingers.Clear();rules=new CoreRules();
         heldAutomaticWeapon=null;
+        nextPerformanceSample=0;previousSlot=1;killUntil=0;
         watched=null;feed.Clear();redDotActive=false;damageUntil=0;
         clock=yaw=marker=nextThrow=recoil=toastUntil=0;pitch=4;selected=0;stock=new[]{2,1,2,1};
         int playerTeam=LanActive||WebActive?0:rubroVisualPrefab?avatarTeam:0;
@@ -181,9 +185,10 @@ public partial class Match:MonoBehaviour {
     }
     void Toast(string s){notice=s;toastUntil=clock+2.4f;}
     void Update(){
+        AdaptQuality();
         PollWeb();
         PollLan();
-        if(graphicsOpen&&Input.GetKeyDown(KeyCode.Escape)){graphicsOpen=false;return;}
+        if(graphicsOpen&&Input.GetKeyDown(KeyCode.Escape)){CloseGraphics();return;}
         if(WebActive&&!webReady)return;
         if(!playing||rules.ended)return;
         if(LanHost&&!peerReady)return;
@@ -223,7 +228,7 @@ public partial class Match:MonoBehaviour {
     bool lastHeadshot;
     const float ShotRange=110f;
 
-    void Damage(Operator p,int amount,Operator by,bool environmental=false){
+    void Damage(Operator p,int amount,Operator by,bool environmental=false,byte source=0){
         if(!p.Alive||(!environmental&&p.team==by.team&&p!=by))return;
         if(by.team!=p.team){
             by.damageDealt+=Mathf.Min(amount,p.hp);
@@ -235,7 +240,8 @@ public partial class Match:MonoBehaviour {
         if(p.Alive)return;
         if(p.team!=by.team)by.kills++;
         if(feed.Count==4)feed.RemoveAt(0);
-        feed.Add((clock+4f,by==p?p.name+"  •  QUEDA":by.name+"   ›   "+p.name));
+        if(by==hero&&p!=hero&&p.team!=by.team)killUntil=clock+.65f;
+        feed.Add((clock+4f,by.name,p.name,source));
         rules.Drop(p.id,Flat(p.Pos));
         Fall(p,by==p?Vector3.zero:p.Pos-by.Pos);
         p.gameObject.SetActive(false);
@@ -415,7 +421,7 @@ public partial class Match:MonoBehaviour {
             int damage=g.DamageFor(hit.region);
             totalDealt+=Mathf.Min(hit.actor.hp,damage);
 headshot|=critical;
-            Damage(hit.actor,damage,p);
+            Damage(hit.actor,damage,p,source:(byte)(1+(int)(g.Spec?.Group??WeaponGroup.Rifles)));
         }
         if(totalDealt>0)p.hits++;
         if(IsRemote(p)&&totalDealt>0){inputs[p.id].damage=totalDealt;inputs[p.id].headshot=headshot;}
@@ -461,7 +467,7 @@ headshot|=critical;
         return point;
     }
     Operator watched;
-    readonly List<(float until,string label)> feed=new();
+    readonly List<(float until,string attacker,string victim,byte source)> feed=new();
     Vector3 damageOrigin;
     float damageUntil;
     void Spectate(float dt){

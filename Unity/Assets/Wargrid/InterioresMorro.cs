@@ -2,51 +2,63 @@ using UnityEngine;
 
 namespace Wargrid {
 static class InterioresMorro {
-    public delegate void Piece(Vector3 center,Vector3 size,string color,bool solid);
-    enum Item { Sofa, Estante, Mesa, Pia, Fogao, Geladeira, Cama, Armario, Lavanderia, Oficina, Vazio }
+    public delegate void Piece(Vector3 center,Vector3 size,string color,bool solid,int shape);
+    enum Item { Sofa, Estante, Mesa, Pia, Fogao, Geladeira, Cama, Armario, Lavanderia, Oficina, Banheiro, Bar, Vazio }
     static readonly Item[][] layouts={
-        new[]{Item.Sofa,Item.Estante,Item.Mesa,Item.Pia},
+        new[]{Item.Sofa,Item.Mesa,Item.Estante,Item.Pia},
         new[]{Item.Pia,Item.Fogao,Item.Geladeira,Item.Mesa},
-        new[]{Item.Cama,Item.Armario,Item.Estante,Item.Vazio},
-        new[]{Item.Lavanderia,Item.Armario,Item.Mesa,Item.Vazio},
-        new[]{Item.Oficina,Item.Estante,Item.Armario,Item.Vazio},
-        new[]{Item.Sofa,Item.Estante,Item.Cama,Item.Armario},
-        new[]{Item.Lavanderia,Item.Pia,Item.Geladeira,Item.Mesa},
-        new[]{Item.Cama,Item.Mesa,Item.Armario,Item.Lavanderia}
+        new[]{Item.Sofa,Item.Cama,Item.Estante,Item.Banheiro},
+        new[]{Item.Lavanderia,Item.Mesa,Item.Armario,Item.Banheiro},
+        new[]{Item.Oficina,Item.Armario,Item.Estante,Item.Mesa},
+        new[]{Item.Sofa,Item.Cama,Item.Estante,Item.Armario},
+        new[]{Item.Bar,Item.Pia,Item.Mesa,Item.Geladeira},
+        new[]{Item.Mesa,Item.Cama,Item.Armario,Item.Banheiro}
     };
     static readonly string[] Fabrics={"5E746B","527081","985743","A47B49","6D5C73","8C7764","81936D","BB815B"};
     static readonly string[] Woods={"5A4033","795742","977553","685042"};
 
-    public static void Furnish(Piece part,float floor,int layout,int floorIndex,float width,System.Random random){
+    public static void Furnish(Piece part,float floor,int layout,int floorIndex,float width,float length,int front,int windowSide,System.Random random,RoomDetails art){
         var items=layouts[layout];
         int shuffle=random.Next(4);
-        float aisle=Mathf.Clamp(width*.215f,2.12f,2.62f);
+        float aisle=width*.5f-2.55f;
         string textile=Fabrics[(layout+random.Next(Fabrics.Length))%Fabrics.Length];
         string wood=Woods[random.Next(Woods.Length)];
         for(int i=0;i<4;i++){
-            int bay=i^shuffle;
-            float side=bay<2?-1:1, depth=bay%2==0?-1:1;
-            float x=side*(aisle+((float)random.NextDouble()-.5f)*.10f),z=depth*1.28f;
-            void Box(float a,float b,float c,float w,float h,float d,string color,bool solid=false)=>
-                part(new Vector3(x+side*a,floor+b,z+depth*c),new Vector3(w,h,d),color,solid);
+            int bay=i^(shuffle&2);
+            float side=bay<2?-1:1, depth=bay%2==0?front:-front;
+            float jitter=((float)random.NextDouble()-.5f)*.10f;
+            bool rear=bay%2==1;
+            float x=side*(aisle+jitter),z=depth*(rear?length*.5f-1.65f:1.46f);
+            if(length<10)z=depth*1.52f;
+            if(items[i]==Item.Mesa)x-=side*.38f;
+            if(rear&&length>=10&&floorIndex==0)x+=side*.18f;
+            // The lower flight changes sides on each storey. Never place furniture on its opening.
+            bool againstWall=floorIndex==0&&side>0&&length>=10&&windowSide<0;
+            if(againstWall&&items[i]!=Item.Mesa&&items[i]!=Item.Bar)x=width*.5f-.83f;
+            art.floors.Shade(new Vector3(x,0,z),new Vector3(.87f,0,items[i]==Item.Geladeira?.8f:1.84f));
+            void Round(float a,float b,float c,float diameter,float h,string color,float angle=0)=>
+                art.Add(new Vector3(x+side*a,floor+b,z+depth*c),new Vector3(diameter,h,diameter),color,2,angle);
+
+            void Box(float a,float b,float c,float w,float h,float d,string color,bool solid=false,int form=0)=>
+                part(new Vector3(x+side*a,floor+b,z+depth*c),new Vector3(w,h,d),color,solid,form);
             void Legs(float w,float d,float h,string color){
                 for(int m=-1;m<=1;m+=2)for(int n=-1;n<=1;n+=2)Box(m*w/2,h/2,n*d/2,.08f,h,.08f,color);
             }
             switch(items[i]){
                 case Item.Sofa:
-                    Box(0,.25f,0,.85f,.50f,2.04f,textile,true);
-                    Box(.35f,.68f,0,.18f,.82f,2.07f,textile,true);
+                    Box(0,.25f,0,.85f,.50f,2.04f,textile,true,1);
+                    Box(.35f,.68f,0,.18f,.82f,2.07f,textile,true,1);
                     for(int m=-1;m<=1;m+=2){
-                        Box(0,.53f,m*.43f,.68f,.13f,.81f,textile);
-                        Box(-.02f,.65f,m*.92f,.76f,.28f,.19f,textile);
-                        Box(.22f,.79f,m*.51f,.16f,.34f,.39f,m>0?"CC9D5C":"C9B6A0");
+                        Box(0,.53f,m*.43f,.68f,.13f,.81f,textile,false,1);
+                        Box(-.02f,.65f,m*.92f,.76f,.28f,.19f,textile,false,1);
+                        Box(.22f,.79f,m*.51f,.16f,.34f,.39f,m>0?"CC9D5C":"C9B6A0",false,1);
                         Box(.01f,.07f,m*.83f,.76f,.14f,.11f,wood);
                     }
                     break;
                 case Item.Estante:
                     Box(.10f,.29f,0,.58f,.58f,1.57f,wood,true);
                     Box(.10f,.61f,0,.64f,.10f,1.66f,wood);
-                    if(floorIndex%2==0){
+                    if(layout!=4){
                         Box(.15f,.94f,0,.39f,.54f,.89f,"26272A",true);
                         Box(-.05f,.95f,0,.024f,.42f,.75f,"3B5158");
                         Box(.14f,.685f,0,.43f,.07f,.34f,"242424");
@@ -59,7 +71,10 @@ static class InterioresMorro {
                     Legs(.66f,1.07f,.78f,wood);
                     Box(0,.81f,0,.82f,.09f,1.25f,wood,true);
                     Box(0,.86f,.01f,.68f,.025f,.51f,textile);
-                    Box(-.07f,.91f,.07f,.35f,.07f,.33f,"B8B5A4");
+                    Round(-.07f,.89f,.07f,.32f,.034f,"F2E9CF");
+                    Round(-.07f,.91f,.07f,.24f,.008f,"83A2A2");
+                    Round(.18f,.95f,.36f,.11f,.18f,"B76D44");
+                    Box(-.25f,.887f,.03f,.023f,.015f,.22f,"ABB4B1");
                     Box(.12f,.25f,-.89f,.42f,.11f,.40f,wood,true);
                     Box(.12f,.51f,-1.06f,.43f,.46f,.09f,wood,true);
                     for(int m=-1;m<=1;m+=2)Box(.12f+m*.16f,.10f,-.89f,.06f,.20f,.32f,wood);
@@ -72,19 +87,29 @@ static class InterioresMorro {
                     Box(.09f,.91f,.20f,.40f,.016f,.54f,"546568");
                     Box(.32f,1.02f,.20f,.04f,.23f,.046f,"D0D7CE");
                     Box(.23f,1.13f,.20f,.21f,.045f,.046f,"D0D7CE");
-                    Box(.12f,.97f,-.55f,.13f,.16f,.14f,"C99B49");
+                    Round(.12f,.99f,-.55f,.13f,.16f,"C99B49");
+                    for(int k=-1;k<=1;k+=2)Box(-.22f,.66f,k*.21f,.04f,.037f,.23f,"524743");
+                    Box(.415f,1.16f,0,.045f,.55f,1.76f,"689C99");
+                    for(int j=-3;j<=3;j++)Box(.388f,1.16f,j*.25f,.01f,.55f,.012f,"DFDFCA");
+                    Box(.388f,1.16f,0,.01f,.012f,1.75f,"DFDFCA");
                     break;
                 case Item.Fogao:
                     Box(.15f,.43f,0,.59f,.86f,.70f,"E2D8BD",true);
                     Box(-.16f,.42f,0,.034f,.33f,.60f,"373934");
                     Box(-.20f,.60f,0,.06f,.04f,.50f,"666965");
                     for(int m=-1;m<=1;m+=2)for(int n=-1;n<=1;n+=2)Box(.15f+m*.14f,.88f,n*.18f,.17f,.036f,.17f,"30332F");
-                    Box(.17f,.98f,.16f,.24f,.16f,.24f,"89999A");
+                    Round(.17f,.98f,.16f,.24f,.16f,"89999A");
+                    Round(.17f,1.07f,.16f,.25f,.025f,"C6C6BA");
+                    Round(.17f,1.10f,.16f,.055f,.052f,"30332F");
+                    Box(.17f,1,-.02f,.048f,.045f,.22f,"30332F");
+                    for(int knob=0;knob<4;knob++)Box(-.17f,.753f,-.21f+knob*.14f,.05f,.055f,.055f,"30332F");
                     Box(.17f,.88f,-.64f,.43f,.07f,.44f,wood);
                     Box(.17f,.38f,-.64f,.36f,.78f,.39f,wood,true);
                     break;
                 case Item.Geladeira:
-                    Box(.16f,.85f,0,.65f,1.7f,.75f,"DED9C6",true);
+                    Box(.16f,.85f,0,.65f,1.7f,.75f,"DED9C6",true,1);
+                    Box(-.17f,.75f,.06f,.018f,.22f,.15f,"E9DCAB");
+                    Box(-.19f,.83f,.06f,.024f,.05f,.05f,"B24B3A");
                     Box(-.17f,1.33f,0,.022f,.025f,.77f,"797B72");
                     Box(-.21f,1.19f,-.22f,.051f,.19f,.052f,"5F6966");
                     Box(-.21f,1.44f,-.22f,.051f,.10f,.052f,"5F6966");
@@ -93,9 +118,10 @@ static class InterioresMorro {
                 case Item.Cama:
                     Legs(.81f,1.65f,.22f,wood);
                     Box(0,.28f,0,.97f,.18f,2.02f,wood,true);
-                    Box(0,.42f,0,.94f,.19f,1.97f,"C8B99E");
-                    Box(0,.54f,-.31f,.95f,.10f,1.31f,textile);
-                    Box(0,.57f,.63f,.63f,.14f,.32f,"E9D8BB");
+                    Box(0,.42f,0,.94f,.19f,1.97f,"C8B99E",false,1);
+                    Box(0,.54f,-.31f,.95f,.10f,1.31f,textile,false,1);
+                    for(int band=0;band<3;band++)Box(0,.594f,.12f-band*.09f,.86f,.012f,.04f,"E1C7A5");
+                    Box(0,.57f,.63f,.63f,.14f,.32f,"E9D8BB",false,1);
                     Box(0,.48f,1.01f,1.01f,.83f,.095f,wood,true);
                     break;
                 case Item.Armario:
@@ -113,6 +139,29 @@ static class InterioresMorro {
                     Box(.15f,1.01f,-.48f,.70f,.13f,.80f,"AEAEA4");
                     Box(.14f,1.09f,-.48f,.45f,.03f,.54f,"6B7772");
                     Box(.18f,1.14f,.40f,.23f,.31f,.24f,textile);
+                    break;
+                case Item.Banheiro:
+                    Box(.28f,.96f,0,.12f,1.92f,2.12f,"709A99",true);
+                    for(int j=-3;j<=3;j++)Box(.211f,.96f,j*.29f,.012f,1.92f,.016f,"D9E0D5");
+                    for(int j=0;j<6;j++)Box(.21f,.16f+j*.31f,0,.014f,.013f,2.11f,"D9E0D5");
+                    Box(.12f,.76f,-.5f,.18f,.53f,.46f,"DDDCCE",true,1);
+                    Round(-.16f,.23f,-.5f,.44f,.44f,"E9E9DC");
+                    Round(-.16f,.46f,-.5f,.47f,.058f,"CAD0C6");
+                    Box(-.06f,.42f,.51f,.51f,.84f,.70f,"674D3C",true);
+                    Box(-.06f,.87f,.51f,.6f,.11f,.79f,"EAE6DA",false,1);
+                    Round(-.06f,.93f,.51f,.35f,.025f,"8EABA9");
+                    Box(.164f,1.45f,.51f,.065f,.81f,.66f,"394445");
+                    Box(.119f,1.45f,.51f,.028f,.72f,.58f,"9DBFC6");
+                    break;
+                case Item.Bar:
+                    Box(0,.48f,0,.67f,.96f,1.94f,wood,true);
+                    Box(0,1,0,.79f,.08f,2.08f,"433B37",true);
+                    for(int n=0;n<7;n++){
+                        string glass=n%2==0?"345D46":"98482F";
+                        Round(.17f,1.16f,n*.19f-.65f,.091f,.24f,glass);
+                        Round(.17f,1.32f,n*.19f-.65f,.041f,.10f,glass);
+                        Round(.17f,1.155f,n*.19f-.65f,.096f,.085f,"D9B87F");
+                    }
                     break;
                 case Item.Oficina:
                     Legs(.63f,1.48f,.89f,wood);

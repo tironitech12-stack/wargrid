@@ -111,10 +111,15 @@ public partial class Match {
                 case 13:heal|=began;break;
             }
         }
+        requestedSlot=-1;
+        float wheel=Input.mouseScrollDelta.y;
+        if(Input.GetKeyDown(KeyCode.V))requestedSlot=previousSlot;
+        else if(wheel!=0)requestedSlot=(hero.slot+(wheel>0?2:1))%3;
+        swap|=requestedSlot>=0;
         bool precision=HasPrecisionScope(hero.Gun.Spec);
         if(precision&&ads)scoped=true;
         if(hero.Gun.IsMelee)ads=scoped=false;
-        float sensitivity=ads?.56f:1f;
+        float sensitivity=ads?.56f*aimSensitivity:lookSensitivity;
         if(scoped)sensitivity/=OpticMagnification(hero.Gun.Spec);yaw+=look.x*sensitivity;pitch=Mathf.Clamp(pitch-look.y*sensitivity,-68,68);
         recoil=Mathf.MoveTowards(recoil,0,dt*7);
         var rotation=Quaternion.Euler(0,yaw,0);
@@ -131,7 +136,7 @@ public partial class Match {
             fire=ads=scoped=interact=false;
         }else{
             if(swap&&rules.carrier!=hero.id&&(!heroVisual||!heroVisual.IsSwapping&&!heroVisual.HandsOccupied)){
-                hero.Gun.finish=0;hero.slot=(hero.slot+1)%3;
+                SwitchSlot(hero,requestedSlot);
             }
             if(hero.Gun.IsMelee)ads=scoped=false;
             if(drop&&rules.carrier==hero.id){rules.Drop(hero.id,Flat(hero.Pos));hero.dropLock=clock+1.25f;}
@@ -291,6 +296,7 @@ public partial class Match {
         if(redDotLens)Destroy(redDotLens);
         if(bloodMaterial)Destroy(bloodMaterial);
         if(bloodTexture)Destroy(bloodTexture);
+        if(radar)Destroy(radar);
     }
     GUIStyle style;
     void Panel(Rect r,Color color){GUI.color=color;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;}
@@ -368,7 +374,7 @@ public partial class Match {
         var safe=Screen.safeArea;
         GUI.matrix=Matrix4x4.TRS(new(safe.xMin,Screen.height-safe.yMax,0),Quaternion.identity,Vector3.one*scale);
         float mid=W/2;
-        if(playing&&rules.ended)graphicsOpen=false;
+        if(playing&&rules.ended&&graphicsOpen)CloseGraphics();
         if(graphicsOpen){DrawScenery(mid);return;}
         if(!playing){
             if(menuPage==MenuPage.Lan){DrawLan();return;}
@@ -384,7 +390,7 @@ public partial class Match {
                 Text(new(84,H*.53f,570,38),"DISPUTE CADA CONEXÃO.",20,Color.white,true);
                 if(Button(new(84,H*.63f,410,77),"JOGAR AGORA    »",true,30))menuPage=MenuPage.Modes;
                 Text(new(84,H*.63f+86,410,31),"ESCOLHA UM MODO DE JOGO",15,Color.white,true);
-                if(Button(new(W-242,17,205,44),"GRÁFICOS",false,18))graphicsOpen=true;
+                if(Button(new(W-242,17,205,44),"AJUSTES",false,18))graphicsOpen=true;
                 Text(new(55,H-70,600,56),"WARGRID  ///  ALTO DA BOLA",18,Color.white,true);
                 Text(new(W-425,H-70,390,56),"ENTRE NO CAMPO. CONTROLE O CORE.",16,amber);
                 return;
@@ -496,7 +502,7 @@ public partial class Match {
             Text(new(mid-270,H/2-158,540,78),title,46,amber);
             Text(new(mid-270,H/2-80,540,55),hero.kills+" ABATES   /   "+hero.damageDealt+" DANO   /   "+Accuracy(hero)+" ACERTO",18,Color.white);
             if(!paused)Text(new(mid-260,H/2-30,520,25),(lanRound>0?$"LAN  /  RODADA {lanRound}  •  ":"")+(rules.elimination?"ELIMINAÇÃO":rules.remaining<=0?"TEMPO ESGOTADO":bots==0&&!hero.Alive?"TREINO ENCERRADO":"CORE ATIVADO"),15,cyan);
-            if(paused&&Button(new(mid-115,H/2-230,230,44),"GRÁFICOS",false,18))graphicsOpen=true;
+            if(paused&&Button(new(mid-115,H/2-230,230,44),"AJUSTES",false,18))graphicsOpen=true;
             var replayButton=new Rect(mid-205,H/2,410,67);
             if(WebActive&&rules.ended){
                 if(Button(replayButton,"VOLTAR AO LOBBY",true)){EndWeb(true);Menu();return;}
@@ -535,8 +541,7 @@ public partial class Match {
         for(int i=0;i<feed.Count;i++){
             var entry=feed[feed.Count-1-i];
             if(entry.until<=clock)continue;
-            Panel(new(W-305,170+i*29,283,27),ink);
-            Text(new(W-305,170+i*29,283,27),entry.label,15,Color.white);
+            DrawElimination(i,entry.attacker,entry.victim,entry.source);
         }
         if(rules.removing>0){
             Panel(new(mid-135,160,270,34),ink);
@@ -550,16 +555,23 @@ public partial class Match {
             return;
         }
         if(damageUntil>clock){
-            var dir=cam.transform.InverseTransformDirection(damageOrigin-hero.Pos);
-            var offset=new Vector2(dir.x,-dir.z).normalized*92;
-            Panel(new(mid+offset.x-7,H/2+offset.y-7,14,14),new Color(1,.18f,.1f));
+            DrawThreat(mid);
         }
         if(toastUntil>clock)Text(new(mid-310,119,620,40),notice,20,Color.white);
-        Panel(new(24,24,182,182),ink);
+        GUI.DrawTexture(new Rect(24,24,182,182),radar);
         for(int i=0;i<6;i++)MapDot(Morro.Sites[i],Morro.Names[i],rules.Allowed(hero.team,i)?amber:i<4&&(rules.links[hero.team]&(1<<i))!=0?green:Color.gray);
-        MapDot(CorePos,"◆",amber);MapDot(hero.Pos,"+",Color.white);
         Color allyColor=hero.team==0?cyan:new Color(1,.49f,.33f);
-        foreach(var p in actors)if(p!=hero&&p.team==hero.team&&p.Alive)MapDot(p.Pos,"•",allyColor);
+        foreach(var p in actors)if(p!=hero&&p.team==hero.team&&p.Alive){
+            Panel(new(111+p.Pos.x,111-p.Pos.z,8,8),ink);
+            Panel(new(112.5f+p.Pos.x,112.5f-p.Pos.z,5,5),allyColor);
+        }
+        var coreCenter=new Vector2(115+CorePos.x,115-CorePos.z);
+        var originalMatrix=GUI.matrix;
+        GUIUtility.RotateAroundPivot(45,coreCenter);
+        Panel(new(coreCenter.x-6,coreCenter.y-6,12,12),ink);
+        Panel(new(coreCenter.x-4,coreCenter.y-4,8,8),amber);
+        GUI.matrix=originalMatrix;
+        PlayerArrow();
         if(!scoped)foreach(var mate in actors){
             if(mate==hero||!mate.Alive||mate.team!=hero.team||(mate.Pos-hero.Pos).sqrMagnitude>900)continue;
             var point=cam.WorldToScreenPoint(mate.Pos+Vector3.up*2.16f);
@@ -582,12 +594,17 @@ public partial class Match {
             float gap=gun.IsMelee?12f:Mathf.Clamp(9+gun.spread*SpreadMultiplier()*240+recoil*1.5f,10,42);
             Panel(new(mid+i*gap-5,H/2-1,10,2),c);Panel(new(mid-1,H/2+i*gap-5,2,10),c);
         }
+        DrawConfirmation(mid);
         if(clock<marker&&lastShotDamage>0){
             string shotLabel=(lastHeadshot?"CABEÇA  •  ":"CORPO  •  ")+lastShotDamage;
             Panel(new(mid-86,H/2-75,172,30),ink);
             Text(new(mid-86,H/2-75,172,30),shotLabel,16,lastHeadshot?amber:Color.white);
         }
         Panel(new(mid-250,H-80,500,64),ink);
+        if(gun.finish>clock){
+            float progress=Mathf.Clamp01(1-(gun.finish-clock)/Mathf.Max(.01f,gun.duration));
+            Panel(new(mid-63,H-83,288*progress,4),amber);
+        }
         Panel(new(mid-230,H-42,145f*hero.hp/Operator.MaxHealth,6),green);
         Text(new(mid-230,H-78,165,34),"VIDA  "+hero.hp+" / "+Operator.MaxHealth,17,Color.white,true);
         Text(new(mid-230,H-35,173,18),(Application.isMobilePlatform?"KITS  ×":"H  KIT MÉDICO  ×")+hero.MedicalKits,13,hero.MedicalKits>0?green:Color.white,true);
@@ -605,11 +622,11 @@ public partial class Match {
                 Text(Key(i),i==13?actions[i]+" ×"+hero.MedicalKits:i==RedDotAction&&precisionScope?"LUNETA 4×":actions[i],15,i==13&&hero.MedicalKits>0?green:hot?ink:Color.white);
             }
         }else {
-            Panel(new(W-305,22,283,140),ink);
-            Text(new(W-300,25,275,32),"E  Usar     X  Soltar     Q  Arma",16,Color.white);
-            Text(new(W-300,57,275,32),"1–4  Granada     G  Lançar",16,amber);
-            Text(new(W-300,89,275,32),"R  Recarga   TAB  Placar   ESC  Menu",16,Color.white);
-            Text(new(W-300,121,275,32),precisionScope?"BOTÃO DIREITO  /  LUNETA 4×":"BOTÃO DIREITO  /  RED DOT 2×",16,scoped?amber:Color.white);
+            Panel(new(W-372,22,350,140),ink);
+            Text(new(W-366,25,338,32),"E  Usar    X  Soltar    Q  Trocar    V  Voltar",15,Color.white);
+            Text(new(W-366,57,338,32),"1 a 4  Granada     G  Lançar",16,amber);
+            Text(new(W-366,89,338,32),"R  Recarga    TAB  Placar    ESC  Menu",15,Color.white);
+            Text(new(W-366,121,338,32),precisionScope?"BOTÃO DIREITO  /  LUNETA 4×":"BOTÃO DIREITO  /  RED DOT 2×",16,scoped?amber:Color.white);
         }
         if(hero.hurt>clock)Panel(new(0,0,W,H),new Color(1,.08f,.02f,.17f));
         if(Smoky(cam.transform.position,cam.transform.position))Panel(new(0,0,W,H),new Color(.49f,.51f,.5f,.91f));

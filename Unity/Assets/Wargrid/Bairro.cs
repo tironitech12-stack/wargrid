@@ -162,8 +162,30 @@ internal sealed class Bairro:MonoBehaviour {
             source.time=i*2;source.Play();
         }
     }
+    void StreetWear(int sign){
+        // Broken tyre tracks approach the pitch but stop before the touch line.
+        for(int lane=-1;lane<=1;lane+=2){
+            for(int i=0;i<180;i++){
+                float t=i*.13f;
+                Vector3 Center(float distance)=>new Vector3(.95f*lane+.74f*Mathf.Sin(distance*.24f),-.009f,sign*(30+distance));
+                float opacity=.18f*Mathf.PerlinNoise(i*.11f,7f+lane)*Mathf.Clamp01(t*.55f)*Mathf.Clamp01((23-t)*.48f);
+                var dust=new Color(.17f,.105f,.055f,opacity);
+                var a=Center(t);var b=Center(t+.125f);
+                ground.Quad(a-X*.115f,a+X*.115f,b+X*.115f,b-X*.115f,dust,dust);
+            }
+            // Worn center lines on the main avenues, interrupted at junctions.
+            for(int i=1;i<24;i++){
+                float z=i*3.1f;
+                if(Mathf.Abs(z-24)<6||Mathf.Abs(z-39)<4)continue;
+                var a=new Vector3(lane*38.5f,-.002f,z*sign);
+                var b=a+Z*sign*1.45f;
+                var paint=new Color(.88f,.72f,.36f,.55f);
+                ground.Quad(a-X*.065f,a+X*.065f,b+X*.065f,b-X*.065f,paint,paint*.75f);
+            }
+        }
+    }
     public void Finish(int level){
-        Calls();
+        Calls();StreetWear(-1);StreetWear(1);
         for(int s=-1;s<=1;s+=2)for(int i=-4;i<=4;i++){
             Palm(new Vector3(i*17+Rand()*6,0,s*81),9+Rand()*11);
             Palm(new Vector3(s*83,0,i*17+Rand()*6),10+Rand()*10);

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine.Rendering;
 
 namespace Wargrid {
-public sealed class Morro {
+public sealed partial class Morro {
     public static readonly Vector3[] Sites={new(-38,0,-24),new(38,0,-24),new(-38,0,24),new(38,0,24),new(-65,0,0),new(65,0,0)};
     public static readonly string[] Names={"A","B","C","D","N1","N2"};
     public static Vector3 Spawn(int team,int index)=>new((index%8-3.5f)*3.3f+(index/8==0?-.55f:.55f),0,(team==0?-1:1)*(69+index/8*3.6f));
@@ -13,8 +13,10 @@ public sealed class Morro {
     readonly Dictionary<string,List<CombineInstance>> parts=new();
     readonly List<Bounds> doorApproaches=new();
     readonly Transform root;
+    readonly RoomDetails details;
     readonly RocinhaGround ground;
     internal readonly Bairro bairro;
+    internal readonly List<Rect> footprints=new();
     internal readonly WindowPanes panes=new();
     readonly Mesh cube,decal;
     readonly System.Random rnd=new(227);
@@ -180,6 +182,7 @@ if(style<=2)return brick;
         float face=d/2-wall/2,side=w/2-wall/2;
         float endZone=(d-run)/2;
         int innerSide=x>0?-1:1;
+        footprints.Add(new Rect(x-w*.5f,z-d*.5f,w,d));
         FacadeDetails(p,w,d,h,innerSide,front,style);
         bairro.Home(p,w,d,h,front,style);
         for(int s=-1;s<=1;s+=2){
@@ -247,6 +250,7 @@ if(style<=2)return brick;
             WallPiece(sideWall,(cursor+span/2)/2,floor+FloorHeight/2,span/2-cursor,FloorHeight,wallFinish);
         }
 
+        var furniture=new List<(Vector3 at,Vector3 size,string color,int shape)>();
         Piece(0,-.028f,0,w,.056f,d,"B7AEA0",false);
         for(int j=0;j<floors;j++){
             float floor=FloorHeight*j,landing=floor+FloorHeight;
@@ -292,13 +296,13 @@ if(style<=2)return brick;
                 float stepZ=-front*(-run/2+(i+.5f)*tread);
                 Piece(stairX,floor+top/2,stepZ,stairWidth,top,tread+.002f,i%2==0?"AAA093":"B5AA9B");
             }
-            InterioresMorro.Furnish((at,size,color,solid)=>Piece(at.x,at.y,at.z,size.x,size.y,size.z,color,solid),floor,(layout+j*layoutStride)%8,j,w,decor);
-            // Framed print and rail on the solid inside wall, above the furniture.
-            float ax=-innerSide*(side-wall*.5f-.025f);
-            Piece(ax,floor+2.55f,0,.045f,.82f,1.26f,"49433D",false);
-            Piece(ax+innerSide*.03f,floor+2.55f,0,.02f,.7f,1.14f,"E5D4B4",false);
-            Piece(ax+innerSide*.05f,floor+2.55f,0,.025f,.52f,.94f,Painted[(style+j)%Painted.Length],false);
-            Piece(ax+innerSide*.07f,floor+2.48f,0,.02f,.26f,.94f,"305276",false);
+            int plan=(layout+j*layoutStride)%8;
+            InterioresMorro.Furnish((at,size,color,solid,shape)=>{
+                if(solid)Solid(p+at,size,building);
+                if(solid||size.sqrMagnitude>1.1f)furniture.Add((at,size,color,shape));
+                else details.Add(at,size,color,shape);
+            },floor,plan,j,w,d,front,innerSide,decor,details);
+            FinishRooms(building,p,w,d,j,plan,front,stairSide,innerSide);
             // Preserve the random stream that determines the original house footprints.
             for(int k=0;k<3;k++)rnd.Next(6);
         }
@@ -306,6 +310,9 @@ if(style<=2)return brick;
             Piece(0,h+.40f,s*face,w,.80f,wall,facade);
             Piece(s*side,h+.40f,0,wall,.80f,d-2*wall,facade);
         }
+        details.Bake(building,new Vector3(w*.5f,h,d*.5f),innerSide,front);
+        foreach(var item in furniture)details.Add(item.at,item.size,item.color,item.shape);
+        details.Bake(building,new Vector3(w*.5f,h,d*.5f),innerSide,front,true);
         if(rooftopTank){
             float platform=(floors%2==0?-1:1)*w*.24f;
             Piece(platform,h+.08f,.15f,2.1f,.16f,2.04f,"A89F8C");
@@ -334,11 +341,37 @@ if(style<=2)return brick;
             Mark(p+new Vector3(-w*.19f,1.47f,-front*(d/2+.006f)),-front*Vector3.forward,3.55f,1.68f,art);
         }
     }
+    // Lettering faces the approaching player on all four sides of each terminal.
+    static readonly string[] Glyphs={
+        "111101111101101","110101110101110","111100100100111","110101101101110",
+        "1000111001101011001110001","010110010010111","110001010100111"
+    };
+    void TerminalSign(int id,Vector3 pos){
+        for(int face=0;face<4;face++){
+            var rot=Quaternion.Euler(0,90*face,0);
+            void Stamp(float x,float y,float z,float w,float h,string color){
+                var size=face%2==0?new Vector3(w,h,.012f):new Vector3(.012f,h,w);
+                Block(pos+rot*new Vector3(x,y,-z),size,color);
+            }
+            Stamp(0,.69f,.505f,.91f,.81f,"19252C");
+            Stamp(0,.19f,.506f,.9f,.074f,id<4?"F5B84F":"61ED90");
+            int width=id<4?3:9;
+            float pixel=id<4?.124f:.089f;
+            void Letter(int glyph,int start,int columns){
+                string mask=Glyphs[glyph];
+                for(int n=0;n<mask.Length;n++)if(mask[n]=='1')
+                    Stamp((start+n%columns-(width-1)*.5f)*pixel,.69f+(2-n/columns)*pixel,.516f,pixel,pixel,"F7F4EB");
+            }
+            if(id<4)Letter(id,0,3);
+            else {Letter(4,0,5);Letter(id+1,6,3);}
+        }
+    }
     public Morro(Transform parent){
         root=new GameObject("Alto da Bola").transform;root.SetParent(parent);
         bairro=root.gameObject.AddComponent<Bairro>();
         decal=MasonryFinish.DecalMesh();
         var temp=GameObject.CreatePrimitive(PrimitiveType.Cube);cube=temp.GetComponent<MeshFilter>().sharedMesh;temp.SetActive(false);Object.Destroy(temp);
+        details=root.gameObject.AddComponent<RoomDetails>();details.Setup(cube);
         Solid(new(0,-.32f,0),new(172,.6f,164));
         ground=RocinhaGround.Build(root);
         for(int s=-1;s<=1;s+=2){
@@ -395,7 +428,13 @@ if(style<=2)return brick;
             // Service lanes, rooftop terraces and the two concrete spectator stands.
             for(int k=-1;k<=1;k+=2){
                 for(int r=0;r<4;r++){
-                    Block(new(s*(1+r*2),.34f,k*60),new(1.9f,.68f,.65f),"E5D4B4",true);
+                    float barrierX=s*(1+r*2);
+                    Block(new(barrierX,.34f,k*60),new(1.9f,.68f,.65f),"E5D4B4",true);
+                    for(int face=-1;face<=1;face+=2){
+                        Block(new(barrierX,.49f,k*60+face*.333f),new(1.78f,.22f,.012f),"353B3C");
+                        for(int stripe=-2;stripe<=2;stripe++)
+                            Block(new(barrierX+stripe*.34f,.49f,k*60+face*.343f),new(.146f,.202f,.008f),"EFA62F",false,28*s);
+                    }
                     Block(new(s*(28+r*2),.11f,k*25),new(1.95f,.22f,1.72f),"C9BBA3");
                 }
                 for(int n=0;n<6;n++){
@@ -409,6 +448,7 @@ if(style<=2)return brick;
         }
         for(int i=0;i<6;i++){
             var p=Sites[i];
+            TerminalSign(i,p);
             for(int edge=0;edge<32;edge++){
                 float a=edge*Mathf.PI/16;
                 var tint=i<4?"22DFEF":"61ED90";
@@ -430,6 +470,7 @@ if(style<=2)return brick;
             var renderer=o.AddComponent<MeshRenderer>();renderer.sharedMaterial=Paint(pair.Key);
             if(pair.Key.StartsWith(MasonryFinish.StreetPrefix)||pair.Key.StartsWith(GlassPrefix))renderer.shadowCastingMode=ShadowCastingMode.Off;
         }
+        details.Finish();
         bairro.Finish(Match.Instance?Match.Instance.SceneQuality:1);
         parts.Clear();Physics.SyncTransforms();
         AltoDaBolaCover.Build(root,cube,doorApproaches);

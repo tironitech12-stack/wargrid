@@ -203,7 +203,13 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
                 continue;
             }
             if(!weapons[i]){
-                weapons[i]=WeaponVisuals.Build(palette,destination,i,weapon.Spec,importedWeaponPrefab?.Invoke(weapon.name)).gameObject;
+                var prefab=importedWeaponPrefab?.Invoke(weapon.name);
+                importedSlots[i]=WeaponVisuals.UsesImport(weapon.name,prefab);
+                weapons[i]=WeaponVisuals.Build(palette,destination,i,weapon.Spec,prefab).gameObject;
+                if(!importedSlots[i]&&!weapon.IsMelee)
+                    weapons[i].transform.localScale*=weapon.Spec?.Group==WeaponGroup.Pistols?.89f:.88f;
+                magazines[i]=WeaponVisuals.ReloadMagazine(weapons[i].transform);
+                if(magazines[i])seated[i]=magazines[i].localPosition;
             }
             var model=weapons[i].transform;
             if(model.parent!=destination){
@@ -212,9 +218,28 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
             }
             if(!weapons[i].activeSelf)weapons[i].SetActive(true);
         }
+        ReloadPose();
     }
 
     CrouchPose crouchPose;
+    readonly bool[] importedSlots=new bool[3];
+    readonly Transform[] magazines=new Transform[3];
+    readonly Vector3[] seated=new Vector3[3];
+    float reloadPose,withdraw;
+    void ReloadPose(){
+        var gun=owner.Gun;
+        float t=gun.finish>0&&!HandsOccupied&&!IsSwapping&&Match.Instance?
+            Mathf.Clamp01(1f-(gun.finish-Match.Instance.MatchTime)/Mathf.Max(.01f,gun.duration)):0;
+        float Curve(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+        reloadPose=Curve(0,.22f)*(1-Curve(.76f,1));
+        withdraw=Curve(.25f,.46f)*(1-Curve(.53f,.74f));
+        for(int i=0;i<magazines.Length;i++){
+            var magazine=magazines[i];
+            if(!magazine)continue;
+            var pull=i==owner.slot?withdraw:0;
+            magazine.localPosition=seated[i]+new Vector3(-.045f,-.183f,-.043f)*pull;
+        }
+    }
     bool Pistol=>owner.Gun.Spec!=null?owner.Gun.Spec.Group==WeaponGroup.Pistols:shownSlot==1;
     readonly Transform[] heldThrowables=new Transform[4];
     public void PrepareThrowVisual(int type){
@@ -310,7 +335,10 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         float angle=Mathf.Clamp(pitch,-48f,48f);
         float recoilPose=(pulse-settle*.44f)*(1-.36f*aimWeight);
         var rotation=axes.rotation*Quaternion.Euler(angle-5f*recoilPose+7*(1-aimWeight),-10*(1-aimWeight),0);
-        var grip=shoulder+axes.right*.04f+axes.rotation*Quaternion.Euler(angle,0,0)*new Vector3(0,-.19f+.05f*aimWeight,.24f-recoilPose*.039f);
+        bool compact=Pistol||owner.Gun.Spec?.Group==WeaponGroup.Smgs;
+        var pocket=shoulder-axes.right*(Pistol?.16f:.084f)-axes.up*(.128f-.089f*aimWeight);
+        float reach=Pistol?.505f:compact?.34f:.462f;
+        var grip=pocket+rotation*new Vector3(0,-.042f,reach-.022f*recoilPose);
         if(!throwing&&swapFrom>=0){SwapIK(grip,rotation);return;}
         if(throwing){
             var ready=shoulder+axes.rotation*new Vector3(.13f,.02f,.21f);
@@ -349,9 +377,9 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         var leftPose=Pistol?Quaternion.LookRotation(new Vector3(.86f,.10f,.50f),new Vector3(.2f,-.58f,-.8f)):
             Quaternion.LookRotation(new Vector3(.87f,.24f,.43f),Vector3.down);
         var scale=transform.lossyScale.x;
-        var rightPalm=new Vector3(.042f,-.046f,-.037f);
-        var leftPalm=Pistol?new Vector3(-.045f,-.067f,-.010f):new Vector3(-.041f,.002f,.236f);
-        if(importedWeaponPrefab?.Invoke(owner.Gun.name))leftPalm=owner.Gun.name switch {
+        var rightPalm=new Vector3(.039f,-.047f,-.045f);
+        var leftPalm=Pistol?new Vector3(-.049f,-.062f,-.047f):new Vector3(-.036f,.003f,.196f);
+        if(importedSlots[owner.slot])leftPalm=owner.Gun.name switch {
             "MAC-10"=>new Vector3(-.043f,.007f,.051f),
             "MP9"=>new Vector3(-.030f,-.056f,.073f),
             "MP7"=>new Vector3(-.037f,-.058f,.145f),
@@ -361,9 +389,19 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
             "PP-Bizon"=>new Vector3(-.031f,-.017f,.194f),
             _=>leftPalm
         };
-        if(owner.Gun.name=="AK-47"&&importedWeaponPrefab?.Invoke(owner.Gun.name)){
+        if(owner.Gun.name=="AK-47"&&importedSlots[owner.slot]){
             rightPalm+=new Vector3(.021f,-.018f,-.038f);
-            leftPalm+=new Vector3(-.019f,-.015f,.077f);
+            leftPalm=new Vector3(-.060f,-.013f,.313f);
+        }
+        if(!importedSlots[owner.slot]&&!Pistol&&owner.Gun.Spec?.Group==WeaponGroup.Smgs)
+            leftPalm.z=.123f;
+        if(reloadPose>0){
+            rotation*=Quaternion.Euler(-17*reloadPose,-14*reloadPose,29*reloadPose);
+            grip+=axes.rotation*new Vector3(-.05f,-.056f,-.076f)*reloadPose;
+            var mag=magazines[owner.slot];
+            var support=mag?Vector3.Scale(mag.localPosition,mag.parent.localScale)+new Vector3(-.04f,-.018f,0):
+                new Vector3(-.036f,-.09f-.12f*withdraw,Pistol?-.055f:.07f);
+            leftPalm=Vector3.Lerp(leftPalm,support,reloadPose);
         }
         var rightWrist=rotation*(rightPalm-rightPose*new Vector3(0,0,.050f)*scale);
         var leftWrist=rotation*(leftPalm-leftPose*new Vector3(-.011f,0,.049f)*scale);

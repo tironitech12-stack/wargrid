@@ -20,16 +20,19 @@ internal static class WeaponVisuals {
         return art?art:BuildArsenalWeapon(map,parent,spec);
     }
 
+    internal static bool UsesImport(string name,GameObject prefab){
+        if(!prefab)return false;
+        if(name!="AK-47")return true;
+        var renderer=prefab.GetComponentInChildren<Renderer>(true);
+        var mat=renderer?renderer.sharedMaterial:null;
+        return mat&&(mat.mainTexture||!mat.HasProperty("_Color")||mat.color.grayscale<.72f);
+    }
+
     internal static Transform BuildImported(string name,Transform parent,GameObject prefab,System.Func<string,Material> paint){
         if(!prefab)return null;
         // The untextured AK is a single mesh. The local version has a separate
         // magazine and a grip authored in the same coordinates as the other rifles.
-        if(name=="AK-47"){
-            var renderer=prefab.GetComponentInChildren<Renderer>(true);
-            var mat=renderer?renderer.sharedMaterial:null;
-            if(!mat||(!mat.mainTexture&&mat.HasProperty("_Color")&&mat.color.grayscale>=.72f))
-                return WeaponHeroArt.Build(name,parent,paint);
-        }
+        if(!UsesImport(name,prefab))return WeaponHeroArt.Build(name,parent,paint);
         // The imported silhouettes are X-long; the character's prop points along +Z.
         // Keep the imported rotation intact beneath the gameplay/preview root.
         var (yaw,scale,grip)=name switch {

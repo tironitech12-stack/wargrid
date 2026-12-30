@@ -26,8 +26,8 @@ public partial class Match {
         public bool Held(Keys key)=>(keys&key)!=0;
     }
     readonly RemoteInput[] inputs=new RemoteInput[32];
-    [Flags] enum Keys:ushort {Run=1,Low=2,Aim=4,Fire=8,Use=16,Jump=32,Shot=64,Swap=128,Reload=256,Drop=512,Throw=1024,Heal=2048,Left=4096,Scope=8192}
-    const Keys Edges=Keys.Jump|Keys.Shot|Keys.Swap|Keys.Reload|Keys.Drop|Keys.Throw|Keys.Heal;
+    [Flags] enum Keys:ushort {Run=1,Low=2,Aim=4,Fire=8,Use=16,Jump=32,Shot=64,Swap=128,Reload=256,Drop=512,Throw=1024,Heal=2048,Left=4096,Scope=8192,Slot=49152}
+    const Keys Edges=Keys.Jump|Keys.Shot|Keys.Swap|Keys.Reload|Keys.Drop|Keys.Throw|Keys.Heal|Keys.Slot;
     void StartLanRound(int count,int difficulty){
         wantsReplay=peerWantsReplay=false;
         deadline=Time.realtimeSinceStartup+45;
@@ -95,6 +95,7 @@ public partial class Match {
         Keys k=(run?Keys.Run:0)|(low?Keys.Low:0)|(jump?Keys.Jump:0)|(fire?Keys.Fire:0)|(pressed?Keys.Shot:0)|
             (swap?Keys.Swap:0)|(reload?Keys.Reload:0)|(drop?Keys.Drop:0)|(launch?Keys.Throw:0)|(heal?Keys.Heal:0)|
             (ads?Keys.Aim:0)|(interact?Keys.Use:0)|(shoulder<0?Keys.Left:0)|(scoped?Keys.Scope:0);
+        if(swap&&requestedSlot>=0)k|=(Keys)((requestedSlot+1)<<14);
         if(paused){axis=Vector2.zero;k=0;}
         stick=Vector2.ClampMagnitude(axis,1);
         var w=Packet(2);
@@ -105,7 +106,10 @@ public partial class Match {
         input.peerAxis=Vector2.ClampMagnitude(new Vector2(Number(reader),Number(reader)),1);
         input.peerYaw=Mathf.Repeat(Number(reader),360);
         input.peerPitch=Mathf.Clamp(Number(reader),-68,68);
-        input.keys=(input.keys&Edges)|(Keys)reader.ReadUInt16();
+        var incomingKeys=(Keys)reader.ReadUInt16();
+        if((incomingKeys&Keys.Swap)!=0)input.keys&=~Keys.Slot;
+        if((incomingKeys&Keys.Swap)==0)incomingKeys&=~Keys.Slot;
+        input.keys=(input.keys&Edges)|incomingKeys;
         input.peerSelected=reader.ReadByte();
         if(input.peerSelected>3)throw new InvalidDataException();
         input.lastControl=Time.unscaledTime;
@@ -123,7 +127,7 @@ public partial class Match {
         input.remoteUse=input.Held(Keys.Use)&&!climbing;
         bool busy=climbing||visual&&(visual.IsSwapping||visual.HandsOccupied);
         if(!climbing){
-            if(input.Held(Keys.Swap)&&rules.carrier!=p.id&&!busy){p.Gun.finish=0;p.slot=(p.slot+1)%3;busy=true;}
+            if(input.Held(Keys.Swap)&&rules.carrier!=p.id&&!busy){int requested=((int)input.keys>>14)-1;busy=SwitchSlot(p,requested);}
             if(input.Held(Keys.Drop)&&rules.carrier==p.id){rules.Drop(p.id,Flat(p.Pos));p.dropLock=clock+1.25f;}
             if(input.Held(Keys.Reload)&&!busy)p.Gun.Reload(clock);
             if(input.Held(Keys.Heal))p.UseMedicalKit();

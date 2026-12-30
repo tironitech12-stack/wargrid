@@ -145,6 +145,7 @@ internal static class WeaponHeroArt {
             Profile("Guarda-mão de madeira",WoodEdge,.087f,(.157f,.012f),(.291f,.026f),(.300f,.097f),(.169f,.108f));
             Tube("Perfil frontal",Steel,.365f,.066f,.185f,.031f);
             Tube("Ponteira escura",Black,.452f,.066f,.035f,.038f);
+            Profile("Base da massa de mira",Steel,.028f,(.378f,.066f),(.412f,.066f),(.409f,.101f),(.385f,.101f));
             Sights(.119f,.396f,.099f);
             LongGrip(Wood);Guard(-.014f);
             Profile(WeaponVisuals.ReloadMagazineName,Black,.062f,(.059f,.027f),(.158f,.027f),(.157f,-.039f),(.135f,-.095f),(.107f,-.153f),(.068f,-.202f),(.006f,-.164f),(.036f,-.109f),(.054f,-.043f));

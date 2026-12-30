@@ -31,6 +31,7 @@ public partial class Match {
             Put(w,p.Pos);w.Write(p.transform.eulerAngles.y);
             w.Write((byte)p.hp);w.Write((byte)p.slot);w.Write((byte)p.MedicalKits);
             w.Write((ushort)p.kills);w.Write(p.damageDealt);w.Write(p.shots);w.Write(p.hits);
+            if(!IsRemote(p))w.Write(p.Gun.finish);
             w.Write((byte)p.Traversal);
             if(p.Traversal!=TraversalKind.None){
                 w.Write(p.TraversalProgress);Put(w,p.TraversalContact);Put(w,p.TraversalForward);
@@ -54,7 +55,7 @@ public partial class Match {
             w.Write(g.wisps!=null);w.Write(g.age);w.Write(g.life);
         }
         w.Write((byte)feed.Count);
-        foreach(var f in feed){w.Write(f.until);w.Write(f.label);}
+        foreach(var f in feed){w.Write(f.until);w.Write(f.attacker);w.Write(f.victim);w.Write(f.source);}
         WriteVisuals(w);SendLan();
     }
     static int Index(BinaryReader r,int max){
@@ -76,11 +77,15 @@ public partial class Match {
         foreach(var p in actors){
             ref var s=ref replicas[p.id];
             s.position=Get(r);s.facing=Number(r);
-            int hp=r.ReadByte();p.slot=r.ReadByte();s.kits=r.ReadByte();
+            int hp=r.ReadByte();int slot=r.ReadByte();
+            if(p==hero&&slot!=p.slot)previousSlot=p.slot;
+            p.slot=slot;s.kits=r.ReadByte();
             if(p.slot>=p.guns.Length||hp>Operator.MaxHealth)throw new InvalidDataException();
             if(p==hero&&hp<p.hp)damageUntil=clock+.85f;
             if(hp<p.hp&&hp>0)ShowBloodSpray(new ShotHit{point=p.Eye-Vector3.up*.26f,normal=-p.transform.forward},p.transform.forward);
-            p.hp=hp;p.kills=r.ReadUInt16();p.damageDealt=r.ReadInt32();
+            p.hp=hp;int kills=r.ReadUInt16();
+            if(p==hero&&kills>p.kills)killUntil=clock+.65f;
+            p.kills=kills;p.damageDealt=r.ReadInt32();
             int shots=r.ReadInt32(),hits=r.ReadInt32();
             if(shots>p.shots){
                 PlayWeaponReport(p);
@@ -88,6 +93,7 @@ public partial class Match {
             }
             if(p==hero&&hits>p.hits)marker=clock+.36f;
             p.shots=shots;p.hits=hits;
+            if(!(WebActive?p.id>0:p==hero))p.Gun.finish=Number(r);
             p.replicaTraversal=(TraversalKind)r.ReadByte();
             if(p.replicaTraversal!=TraversalKind.None){
                 p.replicaProgress=Number(r);p.replicaContact=Get(r);p.replicaForward=Get(r);
@@ -111,7 +117,7 @@ public partial class Match {
         ReadGrenades(r);
         feed.Clear();int messages=r.ReadByte();
         if(messages>4)throw new InvalidDataException();
-        for(int i=0;i<messages;i++)feed.Add((Number(r),r.ReadString()));
+        for(int i=0;i<messages;i++)feed.Add((Number(r),r.ReadString(),r.ReadString(),r.ReadByte()));
         ReadVisuals(r);stateReady=true;
         if(rules.ended){paused=false;Unlock(true);}
     }
