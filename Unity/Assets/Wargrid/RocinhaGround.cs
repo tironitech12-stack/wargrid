@@ -93,6 +93,7 @@ internal sealed class RocinhaGround:MonoBehaviour {
         }
     }
 
+    internal Texture Concrete {get;private set;}
     void Bake(){
         var shader=GraphicsSettings.currentRenderPipeline?Shader.Find("Universal Render Pipeline/Lit"):Shader.Find("Standard");
         var turf=TextureFor(Surface.TurfDark);
@@ -104,6 +105,8 @@ internal sealed class RocinhaGround:MonoBehaviour {
             mesh.SetVertices(batch.Vertices);mesh.SetTriangles(batch.Triangles,0);mesh.SetUVs(0,uv);mesh.RecalculateNormals();mesh.RecalculateTangents();
             var material=new Material(shader){name=Labels[id]};assets.Add(material);
             material.mainTexture=surface==Surface.TurfDark||surface==Surface.TurfLight?turf:TextureFor(surface);
+            if(surface==Surface.Concrete)Concrete=material.mainTexture;
+            Match.Instance?.relief?.Bind(material);
             material.color=surface==Surface.TurfLight?Color.white:surface==Surface.TurfDark?new Color(.81f,.89f,.82f):Color.white;
             material.SetFloat("_Glossiness",.06f);material.SetFloat("_Smoothness",.06f);
             var ground=new GameObject(Labels[id]);ground.transform.SetParent(transform,false);
@@ -132,6 +135,10 @@ internal sealed class RocinhaGround:MonoBehaviour {
                 case Surface.Repair:
                     bool repair=surface==Surface.Repair;
                     color=Color.Lerp(repair?new(.13f,.14f,.15f):new(.235f,.24f,.245f),repair?new(.30f,.31f,.32f):new(.39f,.39f,.38f),macro);
+                    float oil=Mathf.InverseLerp(.56f,.79f,Tile(u,v,4,7,98)+.08f*(grain-.5f));
+                    float gritPatch=Tile(u,v,21,18,42);
+                    color*=1-.32f*oil-.12f*gritPatch;
+                    if(grain>.87f&&gritPatch>.62f)color*=1.35f;
                     if(grain>.925f)color=Color.Lerp(color,new(.60f,.58f,.51f),.35f*mottle);
                     if(!repair){
                         float warp=Tile(u,v,5,3,53);
@@ -144,6 +151,7 @@ internal sealed class RocinhaGround:MonoBehaviour {
                     float jointV=PeriodicDistance(v*3+.018f*(mottle-.5f));
                     color=Color.Lerp(new(.43f,.40f,.35f),new(.67f,.64f,.57f),macro);
                     float seam=Mathf.Min(jointU,jointV);
+                    if(seam<.07f&&mottle+.21f*grain>.7f)color*=.66f+grain*.24f;
                     if(seam<.024f)color*=Mathf.Lerp(.60f,1,seam/.024f);
                     if(Tile(u,v,5,17,291)>.59f)color=Color.Lerp(color,new(.38f,.37f,.28f),.34f);
                     break;
@@ -170,6 +178,7 @@ internal sealed class RocinhaGround:MonoBehaviour {
             }
             pixels[y*size+x]=new Color(color.r+grit,color.g+grit,color.b+grit,1);
         }
+        Match.Instance?.relief?.Register(tex,pixels);
         tex.SetPixels32(pixels);tex.Apply(true,true);return tex;
     }
     static float PeriodicDistance(float a)=>Mathf.Abs(a-Mathf.Round(a));

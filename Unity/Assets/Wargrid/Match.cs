@@ -46,19 +46,29 @@ public partial class Match:MonoBehaviour {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot(){if(!Instance)new GameObject("WARGRID").AddComponent<Match>();}
     void Awake(){
+        outfit=Mathf.Clamp(PlayerPrefs.GetInt("outfit",0),0,2);
         Instance=this;Application.targetFrameRate=Application.isMobilePlatform?30:60;
         Screen.orientation=ScreenOrientation.LandscapeLeft;
-        QualitySettings.vSyncCount=0;QualitySettings.shadowDistance=Application.isMobilePlatform?28:65;
+        QualitySettings.vSyncCount=0;
         cam=Camera.main;
         if(!cam){cam=new GameObject("Camera").AddComponent<Camera>();cam.gameObject.AddComponent<AudioListener>();}
         cam.nearClipPlane=.055f;cam.farClipPlane=340;cam.backgroundColor=new Color(.44f,.74f,.93f);
         cam.clearFlags=CameraClearFlags.Skybox;
         var sun=new GameObject("Sol").AddComponent<Light>();sun.type=LightType.Directional;
-        sun.transform.rotation=Quaternion.Euler(35,-48,0);sun.color=new Color(1,.86f,.70f);sun.intensity=1.06f;
-        sun.shadows=Application.isMobilePlatform?LightShadows.Hard:LightShadows.Soft;sun.shadowStrength=.78f;RenderSettings.sun=sun;
-        RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(.37f,.415f,.49f);
-        RenderSettings.fog=true;RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogStartDistance=34;RenderSettings.fogEndDistance=166;
-        RenderSettings.fogColor=new Color(.79f,.83f,.85f);
+        sun.transform.rotation=Quaternion.Euler(22,-48,0);
+        sun.colorTemperature=4150;
+        sun.useColorTemperature=GraphicsSettings.lightsUseLinearIntensity && GraphicsSettings.lightsUseColorTemperature;
+        sun.color=sun.useColorTemperature?Color.white:new Color(1,.785f,.57f);
+        sun.intensity=1.1f;sun.shadowBias=.034f;sun.shadowNormalBias=.29f;
+        sun.shadowStrength=.72f;RenderSettings.sun=sun;
+        ApplyScenery(PlayerPrefs.GetInt("scenery",Application.isMobilePlatform||Application.platform==RuntimePlatform.WebGLPlayer?1:2));
+        RenderSettings.ambientMode=AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor=new Color(.52f,.60f,.72f);
+        RenderSettings.ambientEquatorColor=new Color(.42f,.45f,.52f);
+        RenderSettings.ambientGroundColor=new Color(.34f,.26f,.22f);
+        RenderSettings.fog=true;RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogStartDistance=39;RenderSettings.fogEndDistance=173;
+        RenderSettings.fogColor=new Color(.92f,.76f,.64f);
+        relief=gameObject.AddComponent<SurfaceRelief>();relief.SetLevel(scenery);
         map=new Morro(transform);streets=new Streets();
         if(TryGetComponent<AltoDaBolaBackdrop>(out var backdrop))backdrop.Build(cam,RenderSettings.fogColor);
         mist=Cloud(false);flame=Cloud(true);
@@ -107,11 +117,13 @@ public partial class Match:MonoBehaviour {
     }
     int lanRound;
     void Menu(){
+        graphicsOpen=false;
         if(WebActive)EndWeb(false);
         lanRound=0;
         if(LanActive||menuPage==MenuPage.Lan){CloseLan();menuPage=MenuPage.Modes;}
         playing=paused=false;Unlock(true);
         if(round)round.gameObject.SetActive(false);
+        map?.panes.Reset();
         bool rioPanorama=TryGetComponent<AltoDaBolaBackdrop>(out _);
         cam.transform.position=new Vector3(29,24,-44);
         cam.transform.LookAt(new Vector3(-11,rioPanorama?10:1,4));cam.fieldOfView=rioPanorama?68:58;
@@ -123,6 +135,7 @@ public partial class Match:MonoBehaviour {
         if(!LanActive&&!WebActive){PlayerPrefs.SetInt("bots",bots);PlayerPrefs.SetInt("level",level);}
         if(round){round.gameObject.SetActive(false);Destroy(round.gameObject);}
         round=new GameObject(WebActive?"Online":lanRound>0?"LAN "+lanRound:"Treino").transform;
+        fallen.Clear();chips.Clear();marks.Clear();markCount=0;map.panes.Reset();
         effects.Clear();actors.Clear();fingers.Clear();rules=new CoreRules();
         heldAutomaticWeapon=null;
         watched=null;feed.Clear();redDotActive=false;damageUntil=0;
@@ -160,6 +173,7 @@ public partial class Match:MonoBehaviour {
             if(i==(WebActive?webId:LanGuest?1:0))heroVisual=presentation;
         }
         hero=actors[WebActive?webId:LanGuest?1:0];
+        if(heroVisual)heroVisual.Outfit(outfit);
         core=map.Part(round,new(0,1,0),Vector3.one*.72f,"FFA314");
         map.Part(core,Vector3.zero,Vector3.one*1.18f,"332D25").localRotation=Quaternion.Euler(0,45,0);
         playing=true;paused=false;Unlock(false);Physics.SyncTransforms();
@@ -169,6 +183,7 @@ public partial class Match:MonoBehaviour {
     void Update(){
         PollWeb();
         PollLan();
+        if(graphicsOpen&&Input.GetKeyDown(KeyCode.Escape)){graphicsOpen=false;return;}
         if(WebActive&&!webReady)return;
         if(!playing||rules.ended)return;
         if(LanHost&&!peerReady)return;
@@ -222,6 +237,7 @@ public partial class Match:MonoBehaviour {
         if(feed.Count==4)feed.RemoveAt(0);
         feed.Add((clock+4f,by==p?p.name+"  •  QUEDA":by.name+"   ›   "+p.name));
         rules.Drop(p.id,Flat(p.Pos));
+        Fall(p,by==p?Vector3.zero:p.Pos-by.Pos);
         p.gameObject.SetActive(false);
         if(by==hero&&p!=hero&&p.team!=by.team)Toast(p.name+" ELIMINADO");
     }
@@ -237,7 +253,8 @@ public partial class Match:MonoBehaviour {
     readonly List<ShotHitboxes> shotHitboxes=new();
     struct ShotHit {
         public Operator actor;
-public Collider surface;
+        public Collider surface;
+        public bool metal,pole;
         public Vector3 point,normal;
         public bool hit;
         public HitRegion region;
@@ -310,8 +327,8 @@ public Collider surface;
         var outward=hit.normal.sqrMagnitude>.01f?hit.normal:-shotDirection;
         var basis=Quaternion.LookRotation(outward);
         float Sample(float min,float max)=>Mathf.Lerp(min,max,(float)bloodRandom.NextDouble());
-        int mistCount=hit.head?13:10;
-        for(int i=0;i<mistCount+10;i++){
+        int mistCount=scenery==0?4:hit.head?13:10;
+        for(int i=0;i<mistCount+4+scenery*3;i++){
             bool mist=i<mistCount;
             float angle=Sample(0,2*Mathf.PI),spread=Sample(.06f,.88f);
             var direction=basis*new Vector3(Mathf.Cos(angle)*spread,Mathf.Sin(angle)*spread,1).normalized;
@@ -338,30 +355,26 @@ public Collider surface;
         }
         var tangent=Vector3.Cross(hit.normal,Mathf.Abs(hit.normal.y)>.9f?Vector3.right:Vector3.up).normalized;
         var bitangent=Vector3.Cross(hit.normal,tangent);
-        for(int i=0;i<7;i++){
+        bool metal=hit.metal;
+        for(int i=0;i<(scenery==0?3:7);i++){
             float angle=i*2.4f;
             var drift=tangent*Mathf.Cos(angle)+bitangent*Mathf.Sin(angle);
             debris.Emit(new ParticleSystem.EmitParams{
                 position=hit.point+hit.normal*.025f,
-                velocity=hit.normal*(.65f+.21f*i)+drift*(.5f+i*.19f),
+                velocity=(hit.normal*(.65f+.21f*i)+drift*(.5f+i*.19f))*(metal?2.6f:1),
                 startSize=.025f+.012f*(i%4),startLifetime=.14f+.026f*i,
-                startColor=new Color(.74f,.68f,.57f,.82f)
+                startColor=metal?new Color(1,.72f,.24f,1):new Color(.74f,.68f,.57f,.82f)
             },1);
         }
-        bool concretePole=hit.surface&&hit.surface.name==AltoDaBolaCover.PoleSurfaceName;
+        bool concretePole=hit.pole;
         if(concretePole){
-            var chip=map.Part(round,hit.point+hit.normal*.008f,new Vector3(.078f,.105f,.025f),"B7AC94",PrimitiveType.Sphere);
+            var chip=Chip(hit);
             chip.name="Concreto lascado no poste";
             chip.rotation=Quaternion.LookRotation(hit.normal)*Quaternion.Euler(0,0,19);
             chip.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
-            Destroy(chip.gameObject,9f);
+
         }
-        var size=concretePole?new Vector3(.048f,.063f,.02f):new Vector3(.077f,.077f,.016f);
-        var mark=map.Part(round,hit.point+hit.normal*(concretePole?.021f:.009f),size,"282622",PrimitiveType.Sphere);
-        mark.name="Impacto de disparo";
-        mark.rotation=Quaternion.LookRotation(hit.normal);
-        mark.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
-        Destroy(mark.gameObject,concretePole?9f:3f);
+        BulletMark(hit,concretePole);
     }
 
     void Fire(Operator p,Vector3 dir,float error,float continuousFrame=0f){
@@ -386,14 +399,14 @@ public Collider surface;
         for(int i=0;i<pellets;i++){
             var shotDir=g.IsMelee?dir:(dir+Random.insideUnitSphere*error).normalized;
             var hit=TraceShot(p,p.Eye,shotDir,g.IsMelee?meleeReach:ShotRange);
+            map.panes.Trace(p.Eye,hit.point,this);
             if(!hit.hit)continue;
             if(!hit.actor){
                 if(g.IsMelee||shownSurface)continue;
                 shownSurface=true;
                 var tank=hit.surface?hit.surface.GetComponentInParent<CaixaDagua>():null;
                 if(tank)tank.Puncture(hit.point,hit.normal,round);
-                if(p==hero)ShowShotImpact(hit);
-                if(LanHost&&p.id==1)SendImpact(hit);
+                RegisterImpact(hit);
                 continue;
             }
             if(hit.actor.team==p.team)continue;

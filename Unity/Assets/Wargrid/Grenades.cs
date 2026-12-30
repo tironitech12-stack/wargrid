@@ -165,9 +165,13 @@ public partial class Match {
     }
 
     void Burst(Grenade g){
+        if(g.type==3){
+            Dust(g.p,true);
+            if(scenery>0)Shards(g.p+Vector3.up*.2f,true);
+        }
         Destroy(g.model.gameObject);
         g.life=g.type==0?SmokeDuration:g.type==1?FireDuration:g.type==2?.34f:.95f;
-        g.wisps=new Renderer[g.type==0?34:g.type==1?FireSmokeStart+FireSmoke:g.type==2?3:26];
+        g.wisps=new Renderer[g.type==0?(scenery==0?22:34):g.type==1?FireSmokeStart+FireSmoke:g.type==2?3:26];
         if(g.type==1){
             if(!firePool)firePool=FireSurface(true);
             if(fireTongues==null){
@@ -309,6 +313,9 @@ public partial class Match {
                 height=width*(.86f+.1f*Mathf.Sin(angle+life*.6f));
                 color=Color.Lerp(new Color(.60f,.65f,.69f),new Color(.98f,.95f,.87f),Mathf.Clamp01((position.y-g.p.y)/3f));
                 color.a=Mathf.SmoothStep(0,1,Mathf.Clamp01(g.life*.7f));
+                float swirl=life*.72f+angle;
+                position+=new Vector3(Mathf.Sin(swirl),Mathf.Sin(swirl*.74f),Mathf.Cos(swirl))*(spread*.24f);
+                color*=new Color(.95f+.045f*swell,.95f+.04f*swell,.96f+.035f*swell,1);
                 roll+=life*(i%2==0?4f:-5f);
             }else if(g.type==2){
                 position.y+=.38f;
@@ -340,7 +347,7 @@ public partial class Match {
             burstTint.SetColor(BurstRendererColor,Color.white);
             renderer.SetPropertyBlock(burstTint);
         }
-        if(g.burstLight)g.burstLight.intensity=3f*Mathf.Clamp01(1-g.age*8f);
+        if(g.burstLight)g.burstLight.intensity=(g.type==3?4.5f:3f)*Mathf.Clamp01(1-g.age*8f);
     }
     void ClearBurst(int index){
         var g=effects[index];

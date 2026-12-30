@@ -79,6 +79,7 @@ internal sealed partial class AltoDaBolaCover:MonoBehaviour {
             string label=kind switch {Kind.Van=>"Kombi abandonada",Kind.Pipe=>"Manilhas de concreto",Kind.Rail=>"Viga, pneus e tambor",
                 Kind.Wreck=>"Hatch queimado",Kind.Trash=>"Lixo de sarjeta",Kind.Shop=>"Comércio de bairro",_=>"Entulho e chapas"};
             var spot=StreetSpot(label,at,yaw);
+            if(kind==Kind.Van||kind==Kind.Wreck)spot.gameObject.AddComponent<MetalSurface>();
             int seed=Mathf.RoundToInt(x*13+z*27);
             switch(kind){
                 case Kind.Van: Van(spot,seed);break;

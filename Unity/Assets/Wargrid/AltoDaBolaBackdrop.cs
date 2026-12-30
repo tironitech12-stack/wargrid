@@ -27,6 +27,7 @@ new(256,157,38,.25f),new(284,210,80,.28f),new(321,174,95,.30f),new(346,175,39,.2
         previousSkyMaterial=cameraSky.material;
         skyMaterial=new Material(skyShader){name="Céu com nuvens em movimento"};
         skyMaterial.SetColor("_Horizon",horizon);
+        if(RenderSettings.sun)skyMaterial.SetVector("_Solar",-RenderSettings.sun.transform.forward);
         cameraSky.material=skyMaterial;
 
         var hills=new GameObject("Morros do horizonte");

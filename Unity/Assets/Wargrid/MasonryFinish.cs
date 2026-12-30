@@ -29,12 +29,15 @@ static class MasonryFinish {
             float grain=Mathf.PerlinNoise(x*.14f+3,y*.14f+5),pit=Mathf.PerlinNoise(x*.37f+5,y*.37f+9);
             float stains=Mathf.PerlinNoise(x*.027f+29,y*.052f+11);
             var fired=Color.Lerp(new Color(.52f,.25f,.16f),new Color(.90f,.55f,.35f),Mathf.Repeat(col*.69f+row*.29f+row*col*.17f,1));
-            fired*=.81f+grain*.20f+stains*.13f-pit*.11f;
-            float face=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.95f,2.6f,edge+(grain-.5f)*1.7f));
+            float grooves=Mathf.Abs(Mathf.Sin((by+grain*.65f)*1.55f));
+            fired*=.76f+grain*.25f+stains*.14f-pit*.14f+grooves*.085f;
+            if(pit>.69f&&grain>.54f)fired*=.79f;
+            float face=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.95f,2.6f,edge+(grain-.5f)*2.9f+(pit-.5f)*1.6f));
             var color=Color.Lerp(mortar*(.79f+grain*.26f),fired,face);
             if(face>.6f&&by<4)color*=.88f;
             pixels[y*size+x]=new Color32((byte)(color.r*255),(byte)(color.g*255),(byte)(color.b*255),255);
         }
+        Match.Instance?.relief?.Register(tex,pixels);
         tex.SetPixels32(pixels);tex.Apply(true,true);return tex;
     }
 
@@ -52,9 +55,14 @@ static class MasonryFinish {
             }
             float cloud=Tile(4.8f,5.2f,31),grain=Tile(72,71,153),runoff=Tile(21,2.8f,67);
             float stain=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.60f,.82f,runoff));
-            byte shade=(byte)(255*Mathf.Clamp01(.81f+cloud*.17f+grain*.055f-stain*.23f));
-            pixels[y*size+x]=new Color32(shade,shade,shade,255);
+            float moisture=Mathf.Clamp01(1-v*5+(runoff-.5f)*1.5f);
+            float streak=Mathf.Clamp01((v-.65f)*3)*runoff;
+            float wear=cloud+.19f*grain-.24f*moisture-.12f*streak;
+            float shade=.72f+cloud*.33f+grain*.11f-stain*.19f-moisture*.24f-streak*.18f;
+            if(wear<.35f)shade=wear<.325f?.48f+grain*.28f:1;
+            pixels[y*size+x]=new Color(shade,shade-.035f*moisture,shade-.085f*moisture,1);
         }
+        Match.Instance?.relief?.Register(texture,pixels);
         texture.SetPixels32(pixels);texture.Apply(true,true);return texture;
     }
 
@@ -65,13 +73,13 @@ static class MasonryFinish {
             var v=vertices[i];var n=normals[i];
             uv[i]=Mathf.Abs(n.y)>.5f?new(v.x/width,v.z/height):new((Mathf.Abs(n.x)>.5f?v.z:v.x)/width,v.y/height);
         }
-        mesh.uv=uv;
+        mesh.uv=uv;mesh.RecalculateTangents();
     }
 
     public static Mesh DecalMesh(){
         var mesh=new Mesh{name="Plano de tinta"};
         mesh.vertices=new Vector3[]{new(-.5f,-.5f,0),new(.5f,-.5f,0),new(.5f,.5f,0),new(-.5f,.5f,0)};
-        mesh.uv=new Vector2[]{new(0,0),new(1,0),new(1,1),new(0,1)};
+        mesh.uv=new Vector2[]{new(1,0),new(0,0),new(0,1),new(1,1)};
         mesh.triangles=new[]{0,1,2,0,2,3};mesh.RecalculateNormals();return mesh;
     }
 

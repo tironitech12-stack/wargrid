@@ -368,6 +368,8 @@ public partial class Match {
         var safe=Screen.safeArea;
         GUI.matrix=Matrix4x4.TRS(new(safe.xMin,Screen.height-safe.yMax,0),Quaternion.identity,Vector3.one*scale);
         float mid=W/2;
+        if(playing&&rules.ended)graphicsOpen=false;
+        if(graphicsOpen){DrawScenery(mid);return;}
         if(!playing){
             if(menuPage==MenuPage.Lan){DrawLan();return;}
             if(menuPage==MenuPage.Arsenal){DrawArsenal();return;}
@@ -382,6 +384,7 @@ public partial class Match {
                 Text(new(84,H*.53f,570,38),"DISPUTE CADA CONEXÃO.",20,Color.white,true);
                 if(Button(new(84,H*.63f,410,77),"JOGAR AGORA    »",true,30))menuPage=MenuPage.Modes;
                 Text(new(84,H*.63f+86,410,31),"ESCOLHA UM MODO DE JOGO",15,Color.white,true);
+                if(Button(new(W-242,17,205,44),"GRÁFICOS",false,18))graphicsOpen=true;
                 Text(new(55,H-70,600,56),"WARGRID  ///  ALTO DA BOLA",18,Color.white,true);
                 Text(new(W-425,H-70,390,56),"ENTRE NO CAMPO. CONTROLE O CORE.",16,amber);
                 return;
@@ -493,6 +496,7 @@ public partial class Match {
             Text(new(mid-270,H/2-158,540,78),title,46,amber);
             Text(new(mid-270,H/2-80,540,55),hero.kills+" ABATES   /   "+hero.damageDealt+" DANO   /   "+Accuracy(hero)+" ACERTO",18,Color.white);
             if(!paused)Text(new(mid-260,H/2-30,520,25),(lanRound>0?$"LAN  /  RODADA {lanRound}  •  ":"")+(rules.elimination?"ELIMINAÇÃO":rules.remaining<=0?"TEMPO ESGOTADO":bots==0&&!hero.Alive?"TREINO ENCERRADO":"CORE ATIVADO"),15,cyan);
+            if(paused&&Button(new(mid-115,H/2-230,230,44),"GRÁFICOS",false,18))graphicsOpen=true;
             var replayButton=new Rect(mid-205,H/2,410,67);
             if(WebActive&&rules.ended){
                 if(Button(replayButton,"VOLTAR AO LOBBY",true)){EndWeb(true);Menu();return;}

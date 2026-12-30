@@ -16,7 +16,6 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
     // Os três clipes Humanoid têm aproximadamente -35 graus de yaw no quadril.
     const float ClipYawCorrection=35f;
     float pitch, kick, throwTime=-1f;
-    bool aiming;
     int shownSlot=-1,ikFrame=-1;
     public const float ReleaseTime=.24f;
     System.Func<string,GameObject> importedWeaponPrefab;
@@ -57,6 +56,7 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         if((actor.id==0||actor.humanPlayer)){heldThrowables[0]=BuildSmoke(map,actor.transform);heldThrowables[0].gameObject.SetActive(false);}
         crouchPose=new CrouchPose(rig,actor);
         AddTeamPatches(actor,map);
+        Outfit(0);
         UpdateWeapon();
         foreach(var renderer in actor.suit.GetComponentsInChildren<Renderer>(true))renderer.enabled=false;
         Pose(0,false,0,0);
@@ -185,7 +185,7 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         if(!primaryBackMount)SetupWeaponMounts();
         if(HandsOccupied)swapFrom=-1;
         else if(shownSlot>=0&&shownSlot!=owner.slot&&(owner.id==0||owner.humanPlayer)){
-            swapFrom=shownSlot;swapTime=0f;kick=0f;
+            swapFrom=shownSlot;swapTime=0f;kick=pulse=settle=0f;
             swapStartPosition=owner.transform.InverseTransformPoint(prop.position);
             swapStartRotation=Quaternion.Inverse(owner.transform.rotation)*prop.rotation;
         }else if(swapFrom>=0){
@@ -293,6 +293,10 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
     void OnAnimatorIK(int layer){
         if(!owner||!owner.Alive)return;
         ikFrame=Time.frameCount;
+        if(owner.humanPlayer||owner.id==0){
+            Plant(AvatarIKGoal.LeftFoot,ref leftContact);
+            Plant(AvatarIKGoal.RightFoot,ref rightContact);
+        }
         if(owner.Traversal!=TraversalKind.None){
             holding=false;
             if(smoke)smoke.gameObject.SetActive(false);
@@ -304,8 +308,9 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         var other=leftShoulder.position;
         var axes=owner.transform;
         float angle=Mathf.Clamp(pitch,-48f,48f);
-        var rotation=axes.rotation*Quaternion.Euler(angle-5f*kick+(aiming?0:7f),aiming?0:-10f,0);
-        var grip=shoulder+axes.right*.04f+axes.rotation*Quaternion.Euler(angle,0,0)*new Vector3(0,aiming?-.14f:-.19f,.24f-kick*.04f);
+        float recoilPose=(pulse-settle*.44f)*(1-.36f*aimWeight);
+        var rotation=axes.rotation*Quaternion.Euler(angle-5f*recoilPose+7*(1-aimWeight),-10*(1-aimWeight),0);
+        var grip=shoulder+axes.right*.04f+axes.rotation*Quaternion.Euler(angle,0,0)*new Vector3(0,-.19f+.05f*aimWeight,.24f-recoilPose*.039f);
         if(!throwing&&swapFrom>=0){SwapIK(grip,rotation);return;}
         if(throwing){
             var ready=shoulder+axes.rotation*new Vector3(.13f,.02f,.21f);

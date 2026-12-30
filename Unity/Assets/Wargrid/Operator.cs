@@ -106,6 +106,7 @@ public class Operator:MonoBehaviour {
         stridePhase+=distance/stride;
         if(stridePhase<1f)return;
         stridePhase-=1f;
+        if(running&&Match.Instance)Match.Instance.Dust(transform.position);
         alternateStep=!alternateStep;
         footstepSource.pitch=alternateStep?1.04f:.96f;
         float volume=low?.28f:running?.65f:.56f;

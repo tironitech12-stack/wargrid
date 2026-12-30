@@ -21,6 +21,7 @@ internal sealed partial class AltoDaBolaCover {
         // Side lanes take most of the clutter; keep the pitch, spawns and objective centers clear.
         foreach(int side in new[]{-1,1}){
             foreach(int end in new[]{-1,1}){
+                Bike(StreetSpot("Moto estacionada",new Vector3(side*81.03f,-.02f,end*34),end*180),side==end);
                 Place(Kind.Wreck,side*61.4f,end*25.6f,side*end*16+90);
                 Place(Kind.Wreck,side*43.5f,end*69.1f,side*end*8);
                 Place(Kind.Shop,side*31.3f,end*21.2f,end>0?180:0);
@@ -207,6 +208,32 @@ internal sealed partial class AltoDaBolaCover {
         }
     }
 
+    void Bike(Transform t,bool red){
+        var paint=red?Finish.Red:Finish.Blue;
+        for(int s=-1;s<=1;s+=2){
+            var hub=new Vector3(0,.31f,s*.68f);
+            Part(t,ring,hub,new(.62f,.62f,.14f),Finish.Rubber,0,90);
+            Part(t,cylinder,hub,new(.18f,.18f,.16f),Finish.Steel,0,90);
+            for(int i=0;i<6;i++)Box(t,hub,new(.02f,.53f,.02f),Finish.Zinc,i*30);
+            Box(t,new(.105f*s,.63f,.58f),new(.04f,.77f,.045f),Finish.Zinc,-17);
+            Box(t,new(.11f*s,.39f,-.38f),new(.045f,.055f,.71f),Finish.Charcoal,12);
+            Box(t,new(.24f*s,1.16f,.45f),new(.02f,.22f,.02f),Finish.Steel,0,0,-s*23);
+            Box(t,new(.29f*s,1.26f,.45f),new(.15f,.08f,.045f),Finish.Charcoal);
+        }
+        Box(t,new(0,.59f,-.39f),new(.12f,.085f,.86f),Finish.Charcoal,-29);
+        Box(t,new(0,.59f,.29f),new(.15f,.09f,.65f),paint,-49);
+        Box(t,new(0,.93f,.49f),new(.15f,.19f,.15f),Finish.Steel);
+        Box(t,new(0,.69f,.67f),new(.18f,.06f,.44f),paint,5);
+        Box(t,new(0,.685f,-.8f),new(.24f,.105f,.045f),Finish.Red);
+        for(int fin=0;fin<4;fin++)Box(t,new(0,.45f+fin*.05f,.03f),new(.38f,.02f,.32f),Finish.Charcoal);
+        Box(t,new(0,.5f,-.02f),new(.35f,.33f,.46f),Finish.Steel);
+        Box(t,new(0,.79f,.18f),new(.38f,.27f,.52f),paint,-12);
+        Box(t,new(0,.81f,-.4f),new(.36f,.13f,.76f),Finish.Rubber,6);
+        Box(t,new(0,.73f,-.57f),new(.33f,.12f,.48f),paint,8);
+        Box(t,new(0,1.04f,.44f),new(.71f,.045f,.055f),Finish.Charcoal);
+        Part(t,cylinder,new(0,.96f,.58f),new(.19f,.19f,.16f),Finish.Cream);
+        Part(t,cylinder,new(.21f,.35f,-.52f),new(.11f,.11f,.7f),Finish.Zinc,10);
+    }
     void Wreck(Transform t,int seed){
         bool pale=(seed&1)==0;
         Part(t,wreckHull,new(0,.14f,0),new(1.76f,.66f,3.97f),Finish.BurntMetal);

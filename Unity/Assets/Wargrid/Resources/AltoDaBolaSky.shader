@@ -1,7 +1,7 @@
 Shader "Wargrid/AltoDaBolaSky" {
     Properties {
         _Horizon ("Horizon", Color) = (0.76, 0.83, 0.87, 1)
-        _Zenith ("Zenith", Color) = (0.25, 0.52, 0.74, 1)
+        _Zenith ("Zenith", Color) = (0.185, 0.39, 0.625, 1)
         _Wind ("Wind", Vector) = (0.108, 0.032, 0, 0)
         [HideInInspector] _CloudSeconds ("Cloud time", Float) = 0
     }
@@ -16,6 +16,7 @@ Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" }
             #include "UnityCG.cginc"
             float4 _Horizon, _Zenith, _Wind;
             float _CloudSeconds;
+            float4 _Solar;
             struct Varyings { float4 pos : SV_POSITION; float3 direction : TEXCOORD0; };
 Varyings vert(appdata_base v) {
                 Varyings o;
@@ -56,7 +57,13 @@ float veil = clouds(p * float2(0.93, 2.1) + 17.0 - wind * 0.48);
                 float lit = saturate(0.53 + (n - clouds(lower + float2(-0.18, 0.16))) * 3.3);
                 float3 cloud = lerp(_Horizon.rgb * 0.81, float3(0.99,0.98,0.95), lit);
                 float cover = smoothstep(0.39, 0.58, n) * smoothstep(0.012, 0.115, y);
-return fixed4(lerp(sky, cloud, cover), 1.0);
+                float alignment=saturate(dot(d, _Solar.xyz));
+                float gold=pow(alignment,8.0);
+                cloud=lerp(cloud*float3(1.0,0.94,0.91),float3(1.0,0.78,0.55),gold*0.66);
+                float3 result=lerp(sky,cloud,cover);
+                result+=float3(0.28,0.155,0.052)*gold+float3(0.6,0.39,0.18)*pow(alignment,180.0);
+                result=lerp(result,float3(1,0.98,0.84),smoothstep(0.99989,0.99994,alignment)*(1.0-cover*0.72));
+                return fixed4(result,1);
             }
             ENDCG
         }

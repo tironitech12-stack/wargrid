@@ -87,13 +87,9 @@ public partial class Match {
                 if(count>30||difficulty>2||count%2!=0)throw new InvalidDataException();
                 StartLanRound(count,difficulty);
             }else if(kind==3&&playing)ReadState(reader);
-            else if(kind==4&&playing)ShowShotImpact(new ShotHit{point=Get(reader),normal=Get(reader)});
             else throw new InvalidDataException();
             if(reader.BaseStream.Position!=n)lost=true;
         }catch(Exception ex)when(ex is IOException||ex is InvalidDataException||ex is ArgumentException){lost=true;}
-    }
-    void SendImpact(ShotHit hit){
-        var w=Packet(4);Put(w,hit.point);Put(w,hit.normal);SendLan();
     }
     void SendControls(Vector2 axis,bool run,bool low,bool jump,bool fire,bool pressed,bool swap,bool reload,bool drop,bool launch,bool heal,bool scoped=false){
         Keys k=(run?Keys.Run:0)|(low?Keys.Low:0)|(jump?Keys.Jump:0)|(fire?Keys.Fire:0)|(pressed?Keys.Shot:0)|

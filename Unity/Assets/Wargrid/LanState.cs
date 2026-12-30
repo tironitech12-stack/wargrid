@@ -55,7 +55,7 @@ public partial class Match {
         }
         w.Write((byte)feed.Count);
         foreach(var f in feed){w.Write(f.until);w.Write(f.label);}
-        SendLan();
+        WriteVisuals(w);SendLan();
     }
     static int Index(BinaryReader r,int max){
         int i=r.ReadInt32();
@@ -105,14 +105,14 @@ public partial class Match {
                 p.blind=Number(r);p.hurt=Number(r);
                 foreach(var gun in p.guns){gun.loaded=r.ReadInt32();gun.reserve=r.ReadInt32();gun.finish=Number(r);}
             }
-            if(!p.Alive){if(p.gameObject.activeSelf)p.gameObject.SetActive(false);continue;}
+            if(!p.Alive){if(p.gameObject.activeSelf){Fall(p,-p.transform.forward);p.gameObject.SetActive(false);}continue;}
             if(p.team==0)aliveBlue++;else aliveRed++;
         }
         ReadGrenades(r);
         feed.Clear();int messages=r.ReadByte();
         if(messages>4)throw new InvalidDataException();
         for(int i=0;i<messages;i++)feed.Add((Number(r),r.ReadString()));
-        stateReady=true;
+        ReadVisuals(r);stateReady=true;
         if(rules.ended){paused=false;Unlock(true);}
     }
     void ReadGrenades(BinaryReader r){

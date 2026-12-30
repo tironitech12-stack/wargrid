@@ -45,8 +45,9 @@ Varyings vert(appdata_base v) {
                 float streak = noise(float2(uv.x + uv.y * 0.53, p.y * 0.30 + uv.y * 0.27) * 0.85);
 float3 green = lerp(float3(0.082,0.19,0.11), float3(0.30,0.43,0.21), saturate(patches * 0.68 + canopy * 0.41));
                 float3 stone = lerp(float3(0.31,0.29,0.25), float3(0.52,0.47,0.40), streak);
-float light = 0.64 + 0.42 * saturate(dot(n, normalize(float3(-0.55,0.8,-0.37))));
-                float3 color = lerp(green, stone, rock) * light;
+float light = 0.64 + 0.42 * saturate(dot(n, normalize(float3(0.69,0.375,-0.62))));
+                stone*=0.90+0.16*noise(float2(uv.x*2.8,p.y*0.21+uv.y*0.6));
+                float3 color = lerp(green, stone, rock) * light * lerp(float3(.85,.92,1.06),float3(1.10,.98,.81),saturate((light-.64)*2.38));
                 float mist = noise(p.xz * 0.034 - _Time.y * float2(0.031,0.013));
                 mist = smoothstep(0.42, 0.84, mist) * smoothstep(24.0, 59.0, p.y) * 0.46;
                 color = lerp(color, _Horizon.rgb * 1.04, mist);
