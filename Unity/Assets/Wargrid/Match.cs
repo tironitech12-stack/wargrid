@@ -8,8 +8,8 @@ namespace Wargrid {
 public partial class Match:MonoBehaviour {
     public static Match Instance;
     public List<Operator> actors=new();
-    public CoreRules rules;
-    Morro map; Streets streets; Transform round,core;
+    public RoundRules rules;
+    Morro map; Streets streets; Transform round;
     Camera cam; Operator hero;
     internal Camera SceneCamera=>cam;
     internal float MatchTime=>clock;
@@ -102,7 +102,7 @@ public partial class Match:MonoBehaviour {
         }
         PlayReport(position,grenadeReport,.52f,speed);
     }
-    void PlayWeaponReport(Operator shooter)=>PlayReport(shooter.Eye,WeaponReport(shooter.Gun,shooter.slot),shooter==hero?.72f:.54f,1f);
+    void PlayWeaponReport(Operator shooter)=>PlayReport(shooter.Eye,WeaponReport(shooter.Gun,shooter.slot),shooter==hero?.72f:.54f,1f+.035f*Mathf.Sin(7.3f*shooter.shots+shooter.id));
     void PlayReport(Vector3 position,AudioClip clip,float volume,float pitch){
         var a=voices[voice];voice=(voice+1)%voices.Length;
         for(int i=0;i<voices.Length&&a.isPlaying;i++){
@@ -134,12 +134,22 @@ public partial class Match:MonoBehaviour {
     Magazine[] CreateTrainingLoadout()=>new[]{new Magazine(trainingPrimary),new Magazine(trainingPistol),new Magazine(WeaponCatalog.Knife)};
 
     public void Begin(int total,int difficulty){
+        absent.Clear();
+        rules=new RoundRules();
+        SpawnRound(total,difficulty);
+    }
+    readonly HashSet<int> absent=new();
+    void SpawnRound(int total,int difficulty){
         bots=Mathf.Clamp(total,0,31);level=Mathf.Clamp(difficulty,0,2);
         if(!LanActive&&!WebActive){PlayerPrefs.SetInt("bots",bots);PlayerPrefs.SetInt("level",level);}
+        var previous=rules.number>1?actors.ToArray():null;
         if(round){round.gameObject.SetActive(false);Destroy(round.gameObject);}
         round=new GameObject(WebActive?"Online":lanRound>0?"LAN "+lanRound:"Treino").transform;
         fallen.Clear();chips.Clear();marks.Clear();markCount=0;map.panes.Reset();
-        effects.Clear();actors.Clear();fingers.Clear();rules=new CoreRules();
+        effects.Clear();actors.Clear();fingers.Clear();
+        nextState=0;grenadeSerial=0;interact=ads=false;playerPlanarVelocity=Vector3.zero;
+        aliveBlue=aliveRed=0;
+        System.Array.Clear(replicas,0,replicas.Length);
         heldAutomaticWeapon=null;
         nextPerformanceSample=0;previousSlot=1;killUntil=0;
         watched=null;feed.Clear();redDotActive=false;damageUntil=0;
@@ -153,6 +163,10 @@ public partial class Match:MonoBehaviour {
             int team=playerTeam^(i%2);
             var p=new GameObject(i==0?"Você":"BOT "+i).AddComponent<Operator>();
             p.transform.SetParent(round);p.Setup(map,i,team,Morro.Spawn(team,i/2));actors.Add(p);
+            if(previous!=null&&i<previous.Length){
+                var old=previous[i];
+                p.kills=old.kills;p.damageDealt=old.damageDealt;p.shots=old.shots;p.hits=old.hits;
+            }
             p.angle=team==0?0:180;
             p.transform.rotation=Quaternion.Euler(0,p.angle,0);
             if(WebActive||LanActive&&i<2){
@@ -178,10 +192,15 @@ public partial class Match:MonoBehaviour {
         }
         hero=actors[WebActive?webId:LanGuest?1:0];
         if(heroVisual)heroVisual.Outfit(outfit);
-        core=map.Part(round,new(0,1,0),Vector3.one*.72f,"FFA314");
-        map.Part(core,Vector3.zero,Vector3.one*1.18f,"332D25").localRotation=Quaternion.Euler(0,45,0);
+        foreach(var p in actors){
+            if(WebGuest||LanGuest)p.motor.enabled=false;
+            if(IsRemote(p))inputs[p.id]=new RemoteInput{peerYaw=p.team*180};
+            if(absent.Contains(p.id)){p.hp=0;p.gameObject.SetActive(false);continue;}
+            if(p.team==0)aliveBlue++;else aliveRed++;
+        }
+        CreateBall();
         playing=true;paused=false;Unlock(false);Physics.SyncTransforms();
-        Toast("CAPTURE O CORE NO CAMPO");
+        ApplyAimCamera(false,Quaternion.Euler(0,yaw,0),.1f);
     }
     void Toast(string s){notice=s;toastUntil=clock+2.4f;}
     void Update(){
@@ -196,6 +215,20 @@ public partial class Match:MonoBehaviour {
         if(paused&&!LanActive&&!WebActive)return;
         float dt=Mathf.Min(Time.deltaTime,.065f);
         if(WebGuest||LanGuest){GuestFrame(dt);return;}
+        if(rules.Frozen){
+            if(rules.intermission>0){
+                rules.intermission-=dt;
+                if(rules.intermission<=0){
+                    rules.Next();SpawnRound(bots,level);
+                }
+            }else rules.countdown=Mathf.Max(0,rules.countdown-dt);
+            if(WebHost||LanHost){
+                if(Time.unscaledTime>=nextFrozenSend||!rules.Frozen){
+                    nextFrozenSend=Time.unscaledTime+.06f;nextState=0;PublishLan();
+                }
+            }
+            return;
+        }
         clock+=dt;
         if(hero.Alive&&!paused)Controls(dt);
         else if((WebActive||LanActive)&&hero.Alive){
@@ -215,8 +248,8 @@ public partial class Match:MonoBehaviour {
         foreach(var p in actors)if(p.Alive){
             if(p.team==0)aliveBlue++;else aliveRed++;
         }
-        rules.CheckTeams(aliveBlue,aliveRed,bots==0);
-        if(!rules.ended)Objective(dt);
+        UpdateBall(dt);
+        if(bots>0)rules.Step(dt,aliveBlue,aliveRed);
         if(!hero.Alive){
             if(bots==0)rules.ended=true;
             else if(!rules.ended)Spectate(dt);
@@ -224,6 +257,7 @@ public partial class Match:MonoBehaviour {
         if(WebHost||LanHost)PublishLan();
         if(rules.ended){paused=false;Unlock(true);}
     }
+    float nextFrozenSend;
     int lastShotDamage;
     bool lastHeadshot;
     const float ShotRange=110f;
@@ -242,7 +276,7 @@ public partial class Match:MonoBehaviour {
         if(feed.Count==4)feed.RemoveAt(0);
         if(by==hero&&p!=hero&&p.team!=by.team)killUntil=clock+.65f;
         feed.Add((clock+4f,by.name,p.name,source));
-        rules.Drop(p.id,Flat(p.Pos));
+
         Fall(p,by==p?Vector3.zero:p.Pos-by.Pos);
         p.gameObject.SetActive(false);
         if(by==hero&&p!=hero&&p.team!=by.team)Toast(p.name+" ELIMINADO");
@@ -260,7 +294,7 @@ public partial class Match:MonoBehaviour {
     struct ShotHit {
         public Operator actor;
         public Collider surface;
-        public bool metal,pole;
+        public bool metal,pole,football,blood;
         public Vector3 point,normal;
         public bool hit;
         public HitRegion region;
@@ -279,6 +313,15 @@ public partial class Match:MonoBehaviour {
             if(!shotHitboxes[target.id].Trace(origin,dir,nearest,out var impact))continue;
             nearest=impact.distance;
             result=new ShotHit{actor=target,point=origin+dir*nearest,hit=true,region=impact.region};
+        }
+        if(ball&&ball.activeSelf){
+            var to=ball.transform.position-origin;
+            float along=Vector3.Dot(to,dir);
+            float chord=Radius*Radius-(to-dir*along).sqrMagnitude;
+            if(along>0&&chord>=0){
+                float distance=along-Mathf.Sqrt(chord);
+                if(distance>=0&&distance<nearest)return new ShotHit{hit=true,football=true,point=origin+dir*distance};
+            }
         }
         return result;
     }
@@ -350,6 +393,8 @@ public partial class Match:MonoBehaviour {
         }
     }
 
+    float nextImpactSound;
+    AudioClip stoneHit,steelHit;
     ParticleSystem debris;
     void ShowShotImpact(ShotHit hit){
         if(!debris||debris.transform.parent!=round){
@@ -362,6 +407,12 @@ public partial class Match:MonoBehaviour {
         var tangent=Vector3.Cross(hit.normal,Mathf.Abs(hit.normal.y)>.9f?Vector3.right:Vector3.up).normalized;
         var bitangent=Vector3.Cross(hit.normal,tangent);
         bool metal=hit.metal;
+        if(Time.unscaledTime>=nextImpactSound&&(hit.point-cam.transform.position).sqrMagnitude<625){
+            nextImpactSound=Time.unscaledTime+.055f;
+            if(!stoneHit)stoneHit=WeaponAudio.Impact(false);
+            if(!steelHit)steelHit=WeaponAudio.Impact(true);
+            PlayReport(hit.point,metal?steelHit:stoneHit,.24f,.96f+.06f*Mathf.Sin(clock*23));
+        }
         for(int i=0;i<(scenery==0?3:7);i++){
             float angle=i*2.4f;
             var drift=tangent*Mathf.Cos(angle)+bitangent*Mathf.Sin(angle);
@@ -383,6 +434,7 @@ public partial class Match:MonoBehaviour {
         BulletMark(hit,concretePole);
     }
 
+    readonly int[] volleyDamage=new int[32];
     void Fire(Operator p,Vector3 dir,float error,float continuousFrame=0f){
         var g=p.Gun;
         g.Tick(clock);
@@ -400,72 +452,51 @@ public partial class Match:MonoBehaviour {
         if(p==hero&&!g.IsMelee)recoil=Mathf.Min(6,recoil+(g.Spec?.Kick??1.05f)*(ads?.55f:1f));
         if(p.id>=0&&p.id<operatorVisuals.Count&&operatorVisuals[p.id])operatorVisuals[p.id].Fire();
         int pellets=g.Spec?.Pellets??1,totalDealt=0;
-        bool headshot=false,shownSurface=false,shownBlood=false;
+        bool headshot=false;
+        float rotation=pellets>1?Random.value*2*Mathf.PI:0;
+        var basis=Quaternion.LookRotation(dir);
+        if(pellets>1)Array.Clear(volleyDamage,0,volleyDamage.Length);
         const float meleeReach=1.65f;
         for(int i=0;i<pellets;i++){
             var shotDir=g.IsMelee?dir:(dir+Random.insideUnitSphere*error).normalized;
+            if(pellets>1){
+                float angle=rotation+i*2.399963f;
+                float radius=Mathf.Sqrt((i+.15f)/pellets)*Mathf.Max(error,g.spread*.86f);
+                shotDir=basis*new Vector3(Mathf.Cos(angle)*radius,Mathf.Sin(angle)*radius,1).normalized;
+            }
             var hit=TraceShot(p,p.Eye,shotDir,g.IsMelee?meleeReach:ShotRange);
             map.panes.Trace(p.Eye,hit.point,this);
             if(!hit.hit)continue;
             if(!hit.actor){
-                if(g.IsMelee||shownSurface)continue;
-                shownSurface=true;
+                if(g.IsMelee)continue;
+                if(hit.football){PopBall(hit.point);continue;}
                 var tank=hit.surface?hit.surface.GetComponentInParent<CaixaDagua>():null;
                 if(tank)tank.Puncture(hit.point,hit.normal,round);
                 RegisterImpact(hit);
                 continue;
             }
             if(hit.actor.team==p.team)continue;
-            if(!shownBlood){ShowBloodSpray(hit,shotDir);shownBlood=true;}
+            ShowBloodSpray(hit,shotDir);
+            hit.blood=true;hit.normal=-shotDir;
+            if((WebHost||LanHost)&&markCount<pendingMarks.Length)pendingMarks[markCount++]=hit;
             bool critical=hit.head&&!g.IsMelee;
-            int damage=g.DamageFor(hit.region);
-            totalDealt+=Mathf.Min(hit.actor.hp,damage);
-headshot|=critical;
-            Damage(hit.actor,damage,p,source:(byte)(1+(int)(g.Spec?.Group??WeaponGroup.Rifles)));
+            int damage=g.DamageAt(hit.region,Vector3.Distance(p.Eye,hit.point));
+            headshot|=critical;
+            if(pellets>1)volleyDamage[hit.actor.id]+=damage;
+            else ApplyHit(hit.actor,damage);
+        }
+        if(pellets>1)foreach(var target in actors){
+            if(volleyDamage[target.id]>0)ApplyHit(target,volleyDamage[target.id]);
+        }
+        void ApplyHit(Operator target,int damage){
+            totalDealt+=Mathf.Min(target.hp,damage);
+            Damage(target,damage,p,source:(byte)(1+(int)(g.Spec?.Group??WeaponGroup.Rifles)));
         }
         if(totalDealt>0)p.hits++;
         if(IsRemote(p)&&totalDealt>0){inputs[p.id].damage=totalDealt;inputs[p.id].headshot=headshot;}
         if(p==hero&&totalDealt>0){lastShotDamage=totalDealt;lastHeadshot=headshot;marker=clock+.36f;}
     }
     static Vector3 Flat(Vector3 v)=>new(v.x,0,v.z);
-    Vector3 CorePos=>rules.carrier>=0?actors[rules.carrier].Pos:rules.ground;
-    bool Near(Operator p,Vector3 point)=>Flat(p.Pos-point).sqrMagnitude<8 && !Physics.Linecast(p.Eye,point+Vector3.up*1.6f,Morro.Mask);
-    void Objective(float dt){
-        bool blue=false,red=false;int removal=-1;
-        foreach(var p in actors){
-            if(!p.Alive)continue;
-            bool use=p==hero?interact:!IsRemote(p)||inputs[p.id].remoteUse;
-            if(rules.site>=0){
-                if(Flat(p.Pos-rules.ground).sqrMagnitude>49)continue;
-                if(p.team==0)blue=true;else red=true;
-                if(use&&p.team!=rules.owner&&Near(p,rules.ground)&&removal<0)removal=p.id;
-            }else if(use&&rules.carrier==p.id){
-                for(int i=0;i<6;i++)if(Near(p,Morro.Sites[i])&&rules.Dock(p.id,p.team,i,Morro.Sites[i])){
-                    Toast("DEFENDA  /  "+Morro.Names[i]);break;
-                }
-            }else if(use&&rules.carrier<0&&clock>=p.dropLock&&Near(p,rules.ground)&&rules.Take(p.id)){
-                p.slot=1;Toast(p==hero?"CORE COM VOCÊ  /  PISTOLA": "CORE CAPTURADO");
-            }
-        }
-        int previous=rules.site;
-        rules.Step(dt,rules.owner==0?blue:red,rules.owner==0?red:blue,removal);
-        if(previous>=0&&rules.site<0)Toast(rules.carrier>=0?"CORE ROUBADO":"CONEXÃO COMPLETA");
-        if(rules.carrier>=0)actors[rules.carrier].slot=1;
-        DrawCore();
-    }
-    void DrawCore(){
-        core.position=CorePos+Vector3.up*(rules.carrier>=0?2.25f:rules.site>=0?1.95f:1.04f);
-        core.rotation=Quaternion.Euler(35,clock*64,45);
-    }
-    Vector3 Destination(Operator p){
-        if(rules.carrier!=p.id)return CorePos;
-        float best=float.MaxValue;Vector3 point=CorePos;
-        for(int i=0;i<6;i++)if(rules.Allowed(p.team,i)){
-            float d=(p.Pos-Morro.Sites[i]).sqrMagnitude;
-            if(d<best){best=d;point=Morro.Sites[i];}
-        }
-        return point;
-    }
     Operator watched;
     readonly List<(float until,string attacker,string victim,byte source)> feed=new();
     Vector3 damageOrigin;
@@ -494,7 +525,7 @@ headshot|=critical;
             if(p.Airborne||p.LandingTime>0f)MoveBot(p,Vector3.zero,false,0f,dt);
             return;
         }
-        if(p.Gun.loaded==0&&!p.Gun.Reload(clock)&&p.Gun.reserve==0&&rules.carrier!=p.id)
+        if(p.Gun.loaded==0&&!p.Gun.Reload(clock)&&p.Gun.reserve==0)
             for(int i=0;i<3;i++)if(p.guns[i].loaded+p.guns[i].reserve>0){p.slot=i;break;}
         if(clock>=p.think){
             p.think=clock+.19f+Random.value*.09f;
@@ -509,25 +540,20 @@ headshot|=critical;
             if(enemy!=p.target)p.shootAt=clock+(level==0?.92f:level==1?.49f:.21f);
             p.target=enemy;
             if(enemy<0&&clock>=p.hurt+1.25f&&p.hp<=Operator.MaxHealth-Operator.KitHealing)p.UseMedicalKit();
-            Vector3 dest=Destination(p);
+            Vector3 dest=Vector3.zero;
             if(enemy>=0){p.seen=actors[enemy].Pos;p.lastSeen=clock;}
-            if(rules.carrier!=p.id){
-                int role=(p.id/2)%3;
-                bool escort=rules.carrier>=0&&actors[rules.carrier].team==p.team;
-                bool defend=rules.site>=0&&rules.owner==p.team;
-                if(escort){
-                    var carrier=actors[rules.carrier];
-                    var forward=Flat(Destination(carrier)-carrier.Pos).normalized;
-                    dest+=forward*(role==0?4f:-2f)+Vector3.Cross(Vector3.up,forward)*((role-1)*3f);
-                }else if(defend){
-                    dest+=Quaternion.Euler(0,p.id*137,0)*Vector3.forward*(role==0?2:5);
-                }else if(role!=0&&Flat(dest-p.Pos).sqrMagnitude>14*14){
-                    var flank=Vector3.Cross(Vector3.up,Flat(dest-p.Pos).normalized);
-                    dest+=flank*(role==1?7:-7);
-                }
-                if(!escort&&!defend&&role!=0&&enemy<0&&p.lastSeen>0&&clock-p.lastSeen<2f)dest=p.seen;
-                if(enemy<0&&p.Gun.loaded<p.Gun.capacity/3&&clock-p.lastSeen>2)p.Gun.Reload(clock);
-            }
+            int role=(p.id/2)%3;
+            if(enemy<0){
+                if(p.lastSeen>0&&clock-p.lastSeen<3f)dest=p.seen;
+                else if(clock>24){
+                    float closest=float.MaxValue;
+                    foreach(var q in actors)if(q.Alive&&q.team!=p.team){
+                        float d=(p.Pos-q.Pos).sqrMagnitude;
+                        if(d<closest){closest=d;dest=q.Pos;}
+                    }
+                }else dest.x=role==1?9:role==2?-9:0;
+                if(p.Gun.loaded<p.Gun.capacity/3&&clock-p.lastSeen>2)p.Gun.Reload(clock);
+            }else dest=p.seen;
             if(p.hp<38||p.Gun.finish>clock){
                 if(enemy>=0){
                     var away=Flat(p.Pos-p.seen).normalized;
@@ -538,7 +564,7 @@ headshot|=critical;
                 }
             }
             // Keep each wing on its side of the two houses until it reaches the field.
-            if(clock<10f&&enemy<0&&rules.carrier<0&&rules.site<0&&Mathf.Abs(p.Pos.z)>42f){
+            if(clock<10f&&enemy<0&&Mathf.Abs(p.Pos.z)>42f){
                 float startX=Morro.Spawn(p.team,p.id/2).x;
                 bool wing=Mathf.Abs(startX)>6;
                 bool exiting=Mathf.Abs(p.Pos.z)>59f;
@@ -573,7 +599,7 @@ headshot|=critical;
                 Fire(p,aim.normalized,(level==0?.13f:level==1?.065f:.032f)+p.Gun.spread);
                 if(p.Gun.loaded%5==0)p.shootAt=clock+.52f;
             }
-            if(rules.carrier!=p.id&&aim.sqrMagnitude<350)move=Vector3.Cross(Vector3.up,face.normalized)*Mathf.Sin(clock*2+p.id)*3;
+            if(aim.sqrMagnitude<350)move=Vector3.Cross(Vector3.up,face.normalized)*Mathf.Sin(clock*2+p.id)*3;
         }
         if(face.sqrMagnitude>.01f)p.angle=Mathf.MoveTowardsAngle(p.angle,Mathf.Atan2(face.x,face.z)*Mathf.Rad2Deg,(p.target<0?280f:490f)*dt);
         MoveBot(p,move,clock<p.stuck,lookPitch,dt);

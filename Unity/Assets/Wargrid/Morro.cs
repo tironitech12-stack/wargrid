@@ -4,8 +4,6 @@ using UnityEngine.Rendering;
 
 namespace Wargrid {
 public sealed partial class Morro {
-    public static readonly Vector3[] Sites={new(-38,0,-24),new(38,0,-24),new(-38,0,24),new(38,0,24),new(-65,0,0),new(65,0,0)};
-    public static readonly string[] Names={"A","B","C","D","N1","N2"};
     public static Vector3 Spawn(int team,int index)=>new((index%8-3.5f)*3.3f+(index/8==0?-.55f:.55f),0,(team==0?-1:1)*(69+index/8*3.6f));
     public const int Wall=8, Body=9;
     public const int Mask=1<<Wall;
@@ -341,31 +339,6 @@ if(style<=2)return brick;
             Mark(p+new Vector3(-w*.19f,1.47f,-front*(d/2+.006f)),-front*Vector3.forward,3.55f,1.68f,art);
         }
     }
-    // Lettering faces the approaching player on all four sides of each terminal.
-    static readonly string[] Glyphs={
-        "111101111101101","110101110101110","111100100100111","110101101101110",
-        "1000111001101011001110001","010110010010111","110001010100111"
-    };
-    void TerminalSign(int id,Vector3 pos){
-        for(int face=0;face<4;face++){
-            var rot=Quaternion.Euler(0,90*face,0);
-            void Stamp(float x,float y,float z,float w,float h,string color){
-                var size=face%2==0?new Vector3(w,h,.012f):new Vector3(.012f,h,w);
-                Block(pos+rot*new Vector3(x,y,-z),size,color);
-            }
-            Stamp(0,.69f,.505f,.91f,.81f,"19252C");
-            Stamp(0,.19f,.506f,.9f,.074f,id<4?"F5B84F":"61ED90");
-            int width=id<4?3:9;
-            float pixel=id<4?.124f:.089f;
-            void Letter(int glyph,int start,int columns){
-                string mask=Glyphs[glyph];
-                for(int n=0;n<mask.Length;n++)if(mask[n]=='1')
-                    Stamp((start+n%columns-(width-1)*.5f)*pixel,.69f+(2-n/columns)*pixel,.516f,pixel,pixel,"F7F4EB");
-            }
-            if(id<4)Letter(id,0,3);
-            else {Letter(4,0,5);Letter(id+1,6,3);}
-        }
-    }
     public Morro(Transform parent){
         root=new GameObject("Alto da Bola").transform;root.SetParent(parent);
         bairro=root.gameObject.AddComponent<Bairro>();
@@ -382,9 +355,26 @@ if(style<=2)return brick;
                 Block(new(k*8.5f,.02f,23.5f*s),new(.16f,.035f,7),"F4F1DE");
                 Block(new(k*3,1.25f,s*27),new(.16f,2.5f,.16f),"F7F4EB",true);
             }
-            Block(new(0,2.5f,27*s),new(6.2f,.16f,.16f),"FFFFFF");
-            for(int k=-9;k<=9;k++)Block(new(k/3f,1.2f,28*s),new(.025f,2.4f,.025f),"F7F4EB");
-            for(int j=0;j<7;j++)Block(new(0,j*.4f,28*s),new(6,.025f,.025f),"F7F4EB");
+            Block(new(0,2.5f,27*s),new(6.2f,.16f,.16f),"FFFFFF",true);
+            // Continuous collision surfaces behind the mesh prevent tunnelling between strands.
+            Solid(new(0,1.25f,28.6f*s),new(6.14f,2.5f,.07f));
+            Solid(new(0,2.5f,27.8f*s),new(6.14f,.07f,1.6f));
+            for(int side=-1;side<=1;side+=2){
+                Solid(new(side*3,1.25f,27.8f*s),new(.07f,2.5f,1.6f));
+                Block(new(side*3,1.25f,28.6f*s),new(.085f,2.5f,.085f),"E7E9DE");
+                Block(new(side*3,2.5f,27.8f*s),new(.085f,.085f,1.6f),"E7E9DE");
+                for(int j=0;j<=10;j++)Block(new(side*3,j*.25f,27.8f*s),new(.022f,.022f,1.6f),"F7F4EB");
+            }
+            for(int j=-12;j<=12;j++){
+                Block(new(j*.25f,1.25f,28.6f*s),new(.021f,2.5f,.021f),"F7F4EB");
+                Block(new(j*.25f,2.5f,27.8f*s),new(.021f,.021f,1.6f),"F7F4EB");
+            }
+            for(int j=0;j<=10;j++)Block(new(0,j*.25f,28.6f*s),new(6,.021f,.021f),"F7F4EB");
+            for(int i=1;i<=8;i++){
+                float z=(27+i*.2f)*s;
+                Block(new(0,2.5f,z),new(6,.022f,.022f),"F7F4EB");
+                foreach(int side in new[]{-1,1})Block(new(side*3,1.25f,z),new(.022f,2.5f,.022f),"F7F4EB");
+            }
             for(int j=-2;j<=2;j++){
                 float z=j*11;
                 Block(new(s*19,2.7f,z),new(.16f,5.4f,.16f),"203D42",true);
@@ -445,18 +435,6 @@ if(style<=2)return brick;
                 Block(new(s*10,.006f,j*1.8f),new(.07f,.01f,.9f),"649E61");
                 Block(new(s*38,.006f,j*3),new(.14f,.01f,1.4f),"D5C7AC");
             }
-        }
-        for(int i=0;i<6;i++){
-            var p=Sites[i];
-            TerminalSign(i,p);
-            for(int edge=0;edge<32;edge++){
-                float a=edge*Mathf.PI/16;
-                var tint=i<4?"22DFEF":"61ED90";
-                if(!parts.ContainsKey(tint))parts[tint]=new();
-                parts[tint].Add(new CombineInstance{mesh=cube,transform=Matrix4x4.TRS(p+new Vector3(Mathf.Sin(a)*7,.025f,Mathf.Cos(a)*7),Quaternion.Euler(0,a*Mathf.Rad2Deg,0),new Vector3(1.13f,.03f,.15f))});
-            }
-            Block(p+Vector3.up*.65f,new(1,1.3f,1), "233342",true);
-            Block(p+Vector3.up*1.36f,new(1.12f,.14f,1.12f),i<4?"22DFEF":"61ED90");
         }
         foreach(var pair in parts){
             var o=new GameObject(pair.Key);o.transform.SetParent(root);

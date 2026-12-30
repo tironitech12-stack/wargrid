@@ -80,7 +80,7 @@ public partial class Match {
             }
             if(LanHost){
                 if(kind==5&&n==1&&playing){peerReady=true;return;}
-                if(kind!=2||n!=20||!playing||rules.ended)return;
+                if(kind!=2||n!=20||!playing||rules.Frozen)return;
                 ReadControls(reader,inputs[1]);
             }else if(kind==1&&(!playing||rules.ended&&wantsReplay&&peerWantsReplay)){
                 int count=reader.ReadByte(),difficulty=reader.ReadByte();
@@ -127,8 +127,7 @@ public partial class Match {
         input.remoteUse=input.Held(Keys.Use)&&!climbing;
         bool busy=climbing||visual&&(visual.IsSwapping||visual.HandsOccupied);
         if(!climbing){
-            if(input.Held(Keys.Swap)&&rules.carrier!=p.id&&!busy){int requested=((int)input.keys>>14)-1;busy=SwitchSlot(p,requested);}
-            if(input.Held(Keys.Drop)&&rules.carrier==p.id){rules.Drop(p.id,Flat(p.Pos));p.dropLock=clock+1.25f;}
+            if(input.Held(Keys.Swap)&&!busy){int requested=((int)input.keys>>14)-1;busy=SwitchSlot(p,requested);}
             if(input.Held(Keys.Reload)&&!busy)p.Gun.Reload(clock);
             if(input.Held(Keys.Heal))p.UseMedicalKit();
             if(input.Held(Keys.Throw)&&!busy&&clock>=input.peerCooldown&&input.peerStock[input.peerSelected]>0){

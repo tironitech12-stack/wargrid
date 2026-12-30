@@ -39,15 +39,13 @@ public static class WargridBuild {
             for(int i=1;i<total;i++){if(g.loaded==0){g.Reload(t);t+=3;g.Tick(t);}CheckShot(g,t++);}
             Check(!g.Fire(t)&&!g.Reload(t)&&g.reserve==0,"finite "+g.name);
         }
-        var r=new CoreRules();
-        Check(r.Take(0)&&!r.Take(1)&&!r.Dock(0,0,4,Vector3.zero),"unique core");
-        for(int i=0;i<2;i++){
-            Check(r.Dock(0,0,i,Morro.Sites[i]),"terminal "+i);
-            r.Step(10,true,true,-1);Check(r.progress==0,"contest");
-            r.Step(20,true,false,-1);Check(r.Take(0)&&!r.Allowed(0,i),"distinct");
+        var r=new RoundRules();
+        for(int i=1;i<=10;i++){
+            r.Step(1,1,0);Check(r.score[0]==i-1,"freeze");
+            r.countdown=0;r.Step(1,1,0);
+            Check(r.score[0]==i&&r.ended==(i==10),"first to ten");
+            r.Next();
         }
-        Check(r.Dock(0,0,4,Morro.Sites[4]),"central");r.Step(30,true,false,-1);Check(r.ended&&r.winner==0,"win");
-        r=new CoreRules();r.Take(0);r.Dock(0,0,0,Vector3.zero);r.Step(2,false,true,1);Check(r.carrier==1&&r.site<0,"steal");
         Check(Match.Crosses(Vector3.left*9,Vector3.right*9,Vector3.zero,4)&&!Match.Crosses(Vector3.left,Vector3.right,Vector3.up*7,4),"smoke");
         Debug.Log("WARGRID TESTS PASSED");
     }

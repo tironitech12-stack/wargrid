@@ -28,3 +28,5 @@
 #teams span {color:#9eb5c7;font-size:12px}
 @media(max-width:600px){#teams {gap:6px}#teams>div{padding:6px}#wg-lobby button{padding:10px;font-size:14px}#teams div div{font-size:13px;gap:4px}}
 @media(max-height:540px){#wg-lobby main{padding:10px}#wg-lobby header{padding-bottom:5px}#wg-lobby article{margin:6px auto;padding:10px}#teams{max-height:35vh}}
+#wg-lobby #available {display:flex;gap:8px;flex-wrap:wrap;color:#b7c7d8;max-height:145px;overflow:auto;font-size:14px}
+#wg-lobby #available button {color:#73e5ff;font-size:14px;padding:9px 12px}

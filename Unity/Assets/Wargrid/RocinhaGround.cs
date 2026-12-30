@@ -169,11 +169,13 @@ internal sealed class RocinhaGround:MonoBehaviour {
                     if(edge>.060f&&edge<.105f&&PeriodicDistance(course-.1f)<.20f)color*=1.07f;
                     break;
                 default:
-                    float blades=Tile(u,v,90,48,211);
+                    float blades=Tile(u,v,174,56,211);
+                    float nap=Tile(u,v,40,126,221);
+                    blades=.56f*blades+.24f*nap+.20f*mottle;
                     float dry=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.61f,.78f,macro*.76f+mottle*.24f));
-                    color=Color.Lerp(new(.23f,.36f,.16f),new(.40f,.49f,.23f),blades);
-                    color=Color.Lerp(color,new(.57f,.47f,.25f),dry*.80f);
-                    grit*=.56f;
+                    color=Color.Lerp(new(.08f,.26f,.11f),new(.39f,.59f,.23f),blades);
+                    color=Color.Lerp(color,new(.57f,.47f,.25f),dry*.52f);
+                    grit*=.87f;
                     break;
             }
             pixels[y*size+x]=new Color(color.r+grit,color.g+grit,color.b+grit,1);

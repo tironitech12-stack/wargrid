@@ -35,12 +35,19 @@ function leave(p){
   else if(room.phase==='result'){
     if(room.players.every(x=>x.returned))reset(room,'Nova rodada disponível.')
     else for(const x of room.players)if(x.returned)send(x,{waiting:room.players.filter(y=>!y.returned).length})
-  }else if(room.phase==='loading'||p.slot===0)reset(room,'Partida interrompida. A sala continua aberta.')
+  }else if(room.phase==='loading'||p.slot===0||!room.players.some(x=>x.slot%2===1))reset(room,'Partida interrompida. A sala continua aberta.')
   else send(room.players[0],Buffer.from([12,p.slot]))
 }
 function command(p,m){
   const room=p.room
   if(!room){
+    if(m.type==='list'){
+      const available=Array.from(rooms.values())
+        .filter(r=>r.public&&r.phase==='lobby'&&r.players.length<32)
+        .map(r=>({code:r.code,count:r.players.length}))
+        .sort((a,b)=>b.count-a.count)
+      return send(p,{available})
+    }
     if(!['create','join','quick'].includes(m.type))return
     const nick=typeof m.nick==='string'?m.nick.normalize('NFC').trim():''
     if(!/^[\p{L}\p{N}_-]{3,14}$/u.test(nick))return error(p,'Use 3 a 14 letras, números, _ ou - no nick.')
@@ -108,7 +115,9 @@ function frame(p,b){
   }
 }
 server.on('connection',(p,req)=>{
-  if(server.clients.size>512||req.headers.origin&&req.headers.origin!=='https://'+req.headers.host){p.close(1008);return}
+  const {origin,host}=req.headers
+  const local=/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)&&origin==='http://'+host
+  if(server.clients.size>512||origin&&!local&&origin!=='https://'+host){p.close(1008);return}
   p.alive=true;p.states=p.messages=p.commands=0
   p.on('pong',()=>p.alive=true)
   p.on('close',()=>leave(p))

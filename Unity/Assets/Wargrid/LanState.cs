@@ -18,10 +18,10 @@ public partial class Match {
         if(clock<nextState&&!rules.ended)return;
         nextState=clock+1f/(WebActive?15:30);
         var w=Packet(3);
-        w.Write(clock);w.Write(rules.remaining);w.Write(rules.ended);w.Write(rules.elimination);
-        w.Write(rules.contested);w.Write(rules.winner);w.Write(rules.carrier);w.Write(rules.site);
-        w.Write(rules.owner);w.Write(rules.thief);w.Write(rules.progress);w.Write(rules.removing);
-        w.Write(rules.links[0]);w.Write(rules.links[1]);Put(w,rules.ground);
+        w.Write(clock);w.Write(rules.remaining);w.Write(rules.ended);w.Write(rules.number);
+        w.Write(rules.winner);w.Write(rules.countdown);w.Write(rules.intermission);
+        w.Write(rules.score[0]);w.Write(rules.score[1]);
+        w.Write(ball.activeSelf);Put(w,ball.transform.position);Put(w,ballVelocity);
         for(int i=1;i<(WebActive?actors.Count:2);i++){
             var input=inputs[i];
             w.Write(input.peerRecoil);w.Write(input.peerCooldown);w.Write(input.damage);w.Write(input.headshot);Put(w,input.attacker);
@@ -64,10 +64,18 @@ public partial class Match {
         return i;
     }
     void ReadState(BinaryReader r){
-        clock=Number(r);rules.remaining=Number(r);rules.ended=r.ReadBoolean();rules.elimination=r.ReadBoolean();
-        rules.contested=r.ReadBoolean();rules.winner=Index(r,2);rules.carrier=Index(r,actors.Count);rules.site=Index(r,6);
-        rules.owner=Index(r,2);rules.thief=Index(r,actors.Count);rules.progress=Number(r);rules.removing=Number(r);
-        rules.links[0]=r.ReadInt32();rules.links[1]=r.ReadInt32();rules.ground=Get(r);
+        float time=Number(r),remaining=Number(r);
+        bool ended=r.ReadBoolean();int number=r.ReadInt32();
+        if(number<rules.number){r.BaseStream.Position=r.BaseStream.Length;return;}
+        if(number!=rules.number){
+            rules.number=number;SpawnRound(bots,level);
+        }
+        clock=time;rules.remaining=remaining;rules.ended=ended;
+        rules.winner=Index(r,2);rules.countdown=Number(r);rules.intermission=Number(r);
+        rules.score[0]=r.ReadInt32();rules.score[1]=r.ReadInt32();
+        bool visible=r.ReadBoolean();ballTarget=Get(r);ballVelocity=Get(r);
+        if(!visible&&ball.activeSelf)PopBall(ballTarget);
+        if(visible&&!ball.activeSelf){ball.transform.position=ballTarget;ball.SetActive(true);}
         for(int id=1;id<(WebActive?actors.Count:2);id++){
             if(id!=hero.id){r.BaseStream.Position+=29;continue;}
             recoil=Number(r);nextThrow=Number(r);lastShotDamage=r.ReadInt32();lastHeadshot=r.ReadBoolean();damageOrigin=Get(r);
@@ -82,7 +90,6 @@ public partial class Match {
             p.slot=slot;s.kits=r.ReadByte();
             if(p.slot>=p.guns.Length||hp>Operator.MaxHealth)throw new InvalidDataException();
             if(p==hero&&hp<p.hp)damageUntil=clock+.85f;
-            if(hp<p.hp&&hp>0)ShowBloodSpray(new ShotHit{point=p.Eye-Vector3.up*.26f,normal=-p.transform.forward},p.transform.forward);
             p.hp=hp;int kills=r.ReadUInt16();
             if(p==hero&&kills>p.kills)killUntil=clock+.65f;
             p.kills=kills;p.damageDealt=r.ReadInt32();
@@ -151,7 +158,7 @@ public partial class Match {
         }
     }
     void GuestFrame(float dt){
-        if(!stateReady)return;
+        if(!stateReady||rules.Frozen)return;
         float blend=1-Mathf.Exp(-dt*32);
         foreach(var p in actors){
             if(!p.Alive)continue;
@@ -168,7 +175,7 @@ public partial class Match {
             if(paused)SendControls(Vector2.zero,false,false,false,false,false,false,false,false,false,false);
             else Controls(dt);
         }else Spectate(dt);
-        DrawCore();
+        RollBall(Vector3.Lerp(ball.transform.position,ballTarget,blend));
         foreach(var g in effects)if(g.wisps!=null)PaintBurst(g);
     }
 }

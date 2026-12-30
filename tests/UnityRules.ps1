@@ -19,39 +19,21 @@ foreach($gun in [Wargrid.Magazine]::Loadout()){
     if($gun.Fire(5000) -or $gun.Reload(6000)){throw "infinite"}
     Write-Output "PASS $($gun.name) $stock"
 }
-$r=[Wargrid.CoreRules]::new()
-$p=[Numerics.Vector3]::Zero
-if(!$r.Take(0) -or $r.Take(1) -or $r.Dock(0,0,4,$p)){throw 'carrier'}
-foreach($i in 0,1){
-    if(!$r.Dock(0,0,$i,$p)){throw 'dock'}
-    $r.Step(8,$true,$true,-1)
-    if($r.progress -ne 0){throw 'contested'}
-    $r.Step(20,$true,$false,-1)
-    if(!$r.Take(0) -or $r.Allowed(0,$i)){throw 'duplicate'}
+$r=[Wargrid.RoundRules]::new()
+foreach($i in 1..10){
+    $r.Step(1,1,0)
+    if($r.score[0] -ne ($i-1)){throw 'countdown'}
+    $r.countdown=0
+    $r.Step(1,1,0)
+    if($r.ended -ne ($i -eq 10)){throw 'first to ten'}
+    $r.Next()
 }
-if(!$r.Dock(0,0,5,$p)){throw 'command'}
-$r.Step(30,$true,$false,-1)
-if($r.winner -ne 0 -or !$r.ended){throw 'win'}
-$r=[Wargrid.CoreRules]::new()
-$r.Step(420,$false,$false,-1)
-if(!$r.ended -or $r.winner -ne -1){throw 'draw'}
-Write-Output 'PASS CORE'
-
-$r=[Wargrid.CoreRules]::new()
-$r.CheckTeams(1,0,$true)
-$r.CheckTeams(1,1,$false)
-if($r.ended){throw 'premature elimination'}
-$r.CheckTeams(0,2,$false)
-if(!$r.elimination -or $r.winner -ne 1){throw 'red win'}
-$r=[Wargrid.CoreRules]::new()
-$r.CheckTeams(0,0,$false)
-if(!$r.ended -or $r.winner -ne -1){throw 'mutual elimination'}
-$r=[Wargrid.CoreRules]::new()
-if(!$r.Take(0) -or !$r.Dock(0,0,1,$p)){throw 'setup'}
-$r.Step(1,$false,$true,1)
-$r.Step(1,$true,$true,1)
-$r.Step(1,$false,$true,1)
-if($r.carrier -ge 0){throw 'steal reset'}
-$r.Step(1,$false,$true,1)
-if($r.carrier -ne 1 -or $r.site -ne -1){throw 'steal'}
-Write-Output 'PASS elimination + steal'
+$r=[Wargrid.RoundRules]::new()
+$r.countdown=0
+$r.Step(120,2,2)
+if($r.winner -ne -1 -or $r.ended){throw 'draw'}
+$r.Next()
+$r.countdown=0
+$r.Step(120,1,2)
+if($r.score[1] -ne 1){throw 'timeout'}
+Write-Output 'PASS rounds'

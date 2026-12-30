@@ -8,7 +8,7 @@ test('sala 16x16, comandos, estado, revanche e desconexões',{timeout:60000},asy
   const clients=[]
   let url=process.env.TEST_WS
   if(!url){
-    const proc=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'18090'}})
+    const proc=spawn(process.execPath,['server.js'],{cwd:new URL('.',import.meta.url),env:{...process.env,PORT:'18090'}})
     t.after(()=>proc.kill())
     await once(proc.stdout,'data')
     url='ws://127.0.0.1:18090/play'
@@ -46,8 +46,24 @@ test('sala 16x16, comandos, estado, revanche e desconexões',{timeout:60000},asy
       const pub=await a.read(m=>m.room)
       assert.notEqual(pub.room,code)
       assert.equal(pub.public,true)
+      b.sendJSON({type:'list'})
+      assert.deepEqual((await b.read(m=>m.available)).available,[{code:pub.room,count:1}])
       b.sendJSON({type:'quick',nick:'Rápido2'})
       assert.equal((await b.read(m=>m.room)).room,pub.room)
+      const viewer=await open()
+      try{
+        viewer.sendJSON({type:'list'})
+        assert.deepEqual((await viewer.read(m=>m.available)).available,[{code:pub.room,count:2}])
+        b.sendJSON({type:'ready'})
+        await a.read(m=>m.players?.[1]?.ready)
+        a.sendJSON({type:'start'})
+        await b.read(m=>m.start)
+        viewer.sendJSON({type:'list'})
+        assert.deepEqual((await viewer.read(m=>m.available)).available,[])
+      }finally{viewer.close()}
+      b.close()
+      await a.read(m=>m.reset)
+      assert.equal((await a.read(m=>m.room)).players.length,1)
     }finally{a.close();b.close()}
   }
   host.sendJSON({type:'start'})

@@ -3,6 +3,21 @@ using UnityEngine;
 namespace Wargrid {
 internal static class WeaponAudio {
     const int SampleRate=24000;
+    public static AudioClip Impact(bool metal){
+        var noise=new System.Random(57);
+        var data=new float[metal?4800:2500];
+        float last=0;
+        for(int i=0;i<data.Length;i++){
+            float t=i/(float)SampleRate;
+            float sample=(float)noise.NextDouble()*2-1;
+            float snap=(sample-last*.58f)*.46f*Mathf.Exp(-t/.011f);
+            float ring=metal?.25f*Mathf.Sin(t*14632)*Mathf.Exp(-t/.041f):
+                .29f*(sample+last)*Mathf.Exp(-t/.019f);
+            data[i]=snap+ring;last=sample;
+        }
+        var clip=AudioClip.Create(metal?"Impacto em aço":"Impacto seco",data.Length,1,SampleRate,false);
+        clip.SetData(data,0);return clip;
+    }
     public static AudioClip Create(Magazine weapon,int slot){
         var group=weapon.Spec?.Group??(slot==1?WeaponGroup.Pistols:slot==2?WeaponGroup.Smgs:WeaponGroup.Rifles);
         var profile=group switch {
@@ -16,6 +31,10 @@ internal static class WeaponAudio {
             _=>new Vector5(.25f,126f,.53f,.77f,.20f)
         };
         profile=weapon.name switch {
+            "Nova"=>new(.56f,74f,.98f,.92f,.35f),
+            "XM1014"=>new(.34f,98f,.82f,.93f,.24f),
+            "MAG-7"=>new(.46f,87f,.95f,1f,.32f),
+            "Sawed-Off"=>new(.49f,65f,1f,.98f,.42f),
             "USP-S"=>new(.14f,242f,.15f,.30f,.07f),
             "M4A1-S"=>new(.20f,176f,.34f,.43f,.12f),
             "MP5-SD"=>new(.13f,276f,.14f,.32f,.06f),
@@ -48,8 +67,17 @@ internal static class WeaponAudio {
             float tailLayer=(slowNoise*.86f+bright*.23f)*tail*Mathf.Exp(-t/(length*.38f));
             float tickTime=t-tickAt;
             float tick=tickTime<0f?0f:(bright*.55f+Mathf.Sin(2f*Mathf.PI*tickTone*tickTime)*.45f)*.12f*Mathf.Exp(-tickTime/.017f);
+            float echoTime=t-.041f;
+            float reflection=echoTime<0?0:(slowNoise+.16f*bright)*tail*.74f*Mathf.Exp(-echoTime/.055f);
+            if(group==WeaponGroup.Shotguns){
+                body+=.52f*slowNoise*Mathf.Exp(-t/.085f);
+                attack+=.38f*bright*Mathf.Exp(-t/.019f);
+                float slide=t-length*.56f;
+                if(slide>0)tick+=.25f*(bright+slowNoise)*Mathf.Exp(-slide/.024f);
+                if(slide>.075f)tick+=.21f*bright*Mathf.Exp(-(slide-.075f)/.011f);
+            }
             data[i]=weapon.IsMelee?(bright*.42f+slowNoise*.58f)*Mathf.Sin(Mathf.PI*t/length)*Mathf.Exp(-t/.08f):
-                (attack+body+tailLayer+tick)*Mathf.Min(1f,t/.00045f)*fade;
+                (attack+body+tailLayer+tick+reflection)*Mathf.Min(1f,t/.00045f)*fade;
             peak=Mathf.Max(peak,Mathf.Abs(data[i]));
         }
         float level=weapon.IsMelee?.48f:Mathf.Lerp(.43f,.91f,profile.Bass);

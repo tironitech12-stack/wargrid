@@ -9,14 +9,14 @@ Abra **Ajustes** na tela inicial ou durante a pausa. Os controles de sensibilida
 - **Q** avança uma arma e a roda do mouse percorre o equipamento nos dois sentidos. **V** volta à última arma usada.
 - **R** recarrega. A barra acima da munição mostra o progresso. A troca de arma interrompe a recarga.
 - **1 a 4** selecionam o arremessável e **G** lança. **F** troca o ombro da câmera.
-- No minimapa, a seta branca mostra a direção da câmera. As letras nos terminais correspondem às do mapa. O arco vermelho indica a direção de onde veio o dano.
+- No minimapa, a seta branca mostra a direção da câmera. O ponto branco acompanha a bola. O arco vermelho indica a direção de onde veio o dano.
 
 ## Multiplayer pelo navegador
 
-Abra [Wargrid Web](https://wargrid.fly.dev/), selecione **Jogar agora → Lobby online** e escolha um nick de 3 a 14 letras, números, hífens ou sublinhados. O navegador guarda o último nick usado. Cada nick é exclusivo dentro da sala e não exige cadastro.
+Abra o [lobby online](https://wargrid.fly.dev/?online=1) ou selecione **Jogar agora → Lobby online** no menu e escolha um nick de 3 a 14 letras, números, hífens ou sublinhados. O navegador guarda o último nick usado. Cada nick é exclusivo dentro da sala e não exige cadastro.
 
-- **Partida rápida** procura uma sala pública aberta. Se não houver vagas, abre uma nova.
-- **Criar sala privada** gera um código de seis caracteres. Use **Copiar convite** para compartilhar o link. Ao abrir o lobby pelo link, o código já estará preenchido.
+- **Partida rápida** procura uma sala pública aberta. Se não houver vagas, abre uma nova. Você também pode escolher uma sala pública na lista, atualizada a cada seis segundos.
+- **Criar sala privada** gera um código de seis caracteres. Use **Copiar convite** para compartilhar o link. O link abre o lobby com o código preenchido. Digite o nick e clique em **Entrar**.
 - A ordem de entrada alterna entre Azul e Rubro, com 2 a 32 pessoas e até 16 por lado. Não há bots no modo online.
 - Cada convidado confirma **Estou pronto**. O anfitrião seleciona **Iniciar partida** e mantém a aba ativa durante o jogo. No fim, use **Voltar ao lobby** para disputar outra rodada.
 
@@ -38,12 +38,12 @@ Se a sala não aparecer, tente o IP direto. Verifique se o roteador permite a co
 
 ## Treino
 
-Escolha o total de bots e o nível de dificuldade. O atalho 16 × 16 cria 15 aliados e 16 oponentes. Para aprender o mapa, selecione zero bots. Capture o CORE no círculo central, conecte dois terminais diferentes e defenda N1 ou N2.
+Escolha o total de bots e o nível de dificuldade. O atalho 16 × 16 cria 15 aliados e 16 oponentes. Para aprender o mapa, selecione zero bots. Com adversários, vence o primeiro time a ganhar dez rounds. Cada round tem três segundos de preparação e dois minutos para eliminar o outro time. Ao fim do tempo, vence quem tiver mais sobreviventes. Empates não pontuam.
 
 - Mova com WASD, corra com Shift, pule com Espaço e agache com C.
 - Mire com o botão direito, dispare com o esquerdo e alterne o ombro com F.
 - Recarregue com R e troque de arma com Q. A reserva é limitada.
-- Use E para pegar, instalar ou roubar o CORE. X solta o dispositivo.
+- Use E perto da bola para chutar ou conduza encostando nela. Um tiro estoura a bola, que volta após quatro segundos. Gols não alteram o placar dos rounds.
 - Escolha fumaça, molotov, flash ou fragmentação com 1 a 4 e lance com G.
 - Esc abre a pausa e permite voltar ao menu.
 

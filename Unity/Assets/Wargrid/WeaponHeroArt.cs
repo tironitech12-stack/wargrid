@@ -6,6 +6,31 @@ namespace Wargrid {
 internal static class WeaponHeroArt {
     const string Steel="3A4148", Black="202429", Edge="515A60", Polymer="303437", Wood="875333", WoodEdge="A47248", Olive="63715A", OliveDark="4B5745", Silver="808A90", Grip="292A2A", Lens="35484B";
     static Mesh tubeMesh;
+    static readonly Dictionary<string,Material> finishes=new();
+    static readonly Texture2D[] grain=new Texture2D[3];
+    static Material Finish(string color,Func<string,Material> paint){
+        if(finishes.TryGetValue(color,out var cached)&&cached)return cached;
+        int kind=color==Wood||color==WoodEdge||color=="805333"?2:
+            color==Polymer||color==Grip||color==Black||color=="22272C"||color=="303638"?1:0;
+        if(!grain[kind]){
+            const int n=128;
+            var tex=grain[kind]=new Texture2D(n,n,TextureFormat.RGBA32,true);
+            var rng=new System.Random(71+kind);
+            var pixels=new Color32[n*n];
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+                float noise=(float)rng.NextDouble();
+                float stripe=Mathf.PerlinNoise(x*.027f,y*.62f);
+                float value=kind==2?.61f+.34f*stripe+.05f*noise:
+                    kind==1?.72f+.24f*noise:.69f+.19f*stripe+.12f*noise;
+                pixels[y*n+x]=new Color(value,value,value,1);
+            }
+            tex.SetPixels32(pixels);tex.Apply(true,true);
+        }
+        var mat=new Material(paint(color)){mainTexture=grain[kind]};
+        mat.SetFloat("_Metallic",kind==0?.36f:.04f);
+        mat.SetFloat("_Glossiness",kind==0?.42f:.23f);
+        return finishes[color]=mat;
+    }
     static readonly Dictionary<(string model,string piece),(Mesh mesh,Vector3 pivot)> contourMeshes=new();
 
     public static Transform Build(string name,Transform parent,Func<string,Material> paint){
@@ -29,11 +54,11 @@ internal static class WeaponHeroArt {
                 }
                 contourMeshes[key]=entry=(mesh,pivot);
             }
-            Piece(root,label,entry.mesh,paint(color)).localPosition=entry.pivot+Vector3.right*x;
+            Piece(root,label,entry.mesh,Finish(color,paint)).localPosition=entry.pivot+Vector3.right*x;
         }
         void Tube(string label,string color,float z,float y,float length,float diameter,float x=0){
             if(!tubeMesh)tubeMesh=MakeTube();
-            var part=Piece(root,label,tubeMesh,paint(color));
+            var part=Piece(root,label,tubeMesh,Finish(color,paint));
             part.localPosition=new Vector3(x,y,z);part.localScale=new Vector3(diameter,diameter,length);
         }
         void SidearmsFinish(){
@@ -127,11 +152,14 @@ internal static class WeaponHeroArt {
             Profile("Massa de mira",Black,.027f,(front-.013f,height-.006f),(front+.013f,height-.006f),(front+.006f,height+.023f),(front-.007f,height+.023f));
         }
         void Guard(float z){
-            Profile("Acabamento inferior",Black,.035f,(z-.016f,-.005f),(z+.075f,-.006f),(z+.077f,-.031f),(z+.061f,-.043f),(z-.014f,-.044f),(z-.025f,-.026f));
-            Profile("Inserto sombreado",Polymer,.037f,(z-.009f,-.012f),(z+.061f,-.012f),(z+.058f,-.026f),(z+.047f,-.031f),(z-.012f,-.030f));
+            Profile("Guarda inferior",Black,.023f,(z-.014f,-.036f),(z+.057f,-.036f),(z+.073f,-.024f),(z+.071f,-.036f),(z+.058f,-.045f),(z-.015f,-.045f));
+            Profile("Arco frontal",Black,.025f,(z+.062f,-.032f),(z+.070f,.021f),(z+.081f,.021f),(z+.071f,-.036f));
+            Profile("Gatilho",Edge,.014f,(z+.028f,.019f),(z+.041f,.019f),(z+.026f,-.013f),(z+.033f,-.027f),(z+.021f,-.021f),(z+.018f,-.013f));
+            Profile("Base da armação",Polymer,.043f,(z-.034f,-.004f),(z+.088f,-.004f),(z+.11f,.021f),(z-.040f,.025f));
         }
         if(roster){
             WeaponRosterArt.Build(name,Profile,Tube);
+            if(name!="Faca")Guard(-.012f);
             SidearmsFinish();
             RifleFinish();
             return root;
@@ -259,7 +287,7 @@ internal static class WeaponHeroArt {
     }
 
     static Mesh MakeTube(){
-        const int sides=10;
+        const int sides=18;
         var vertices=new List<Vector3>();var indices=new List<int>();
         Vector3 At(int i,float z){float a=2f*Mathf.PI*i/sides;return new Vector3(Mathf.Cos(a)*.5f,Mathf.Sin(a)*.5f,z);}
         void Triangle(Vector3 a,Vector3 b,Vector3 c){int i=vertices.Count;vertices.Add(a);vertices.Add(b);vertices.Add(c);indices.Add(i);indices.Add(i+1);indices.Add(i+2);}
@@ -267,12 +295,19 @@ internal static class WeaponHeroArt {
             var a=At(i,-.5f);var b=At(i+1,-.5f);var c=At(i+1,.5f);var d=At(i,.5f);
             Triangle(a,b,c);Triangle(a,c,d);Triangle(new Vector3(0,0,.5f),d,c);Triangle(new Vector3(0,0,-.5f),b,a);
         }
-        return MeshFrom("Perfil decorativo de dez lados",vertices,indices);
+        return MeshFrom("Acabamento cilíndrico",vertices,indices);
     }
 
     static Mesh MeshFrom(string name,List<Vector3> vertices,List<int> indices){
         var mesh=new Mesh{name=name,hideFlags=HideFlags.DontSave};
         mesh.SetVertices(vertices);mesh.SetTriangles(indices,0);mesh.RecalculateNormals();mesh.RecalculateBounds();
+        var texcoords=new Vector2[vertices.Count];
+        var normals=mesh.normals;
+        for(int i=0;i<vertices.Count;i++){
+            var v=vertices[i];var normal=normals[i];
+            texcoords[i]=new Vector2(Mathf.Abs(normal.z)>.8f?v.x:v.z,Mathf.Abs(normal.y)>.8f?v.x:v.y)*5;
+        }
+        mesh.uv=texcoords;
         return mesh;
     }
 }

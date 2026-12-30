@@ -49,8 +49,8 @@ internal static class WeaponCatalog {
             new("SSG 08",N,10,90,88,.85f,2.40f,.006f), new("AWP",N,5,30,135,1.17f,2.75f,.004f),
             new("G3SG1",N,20,90,60,.28f,2.70f,.010f), new("SCAR-20",N,20,90,57,.25f,2.50f,.009f)
         },new WeaponSpec[]{
-            new("Nova",H,8,32,24,.83f,2.25f,.053f,6), new("XM1014",H,7,32,18,.35f,2.45f,.065f,6),
-            new("MAG-7",H,5,32,26,.82f,2.10f,.049f,6), new("Sawed-Off",H,7,32,27,.89f,2.35f,.085f,6)
+            new("Nova",H,8,32,24,.83f,2.25f,.053f,9), new("XM1014",H,7,32,21,.35f,2.45f,.065f,9),
+            new("MAG-7",H,5,32,26,.82f,2.10f,.049f,9), new("Sawed-Off",H,7,32,27,.89f,2.35f,.085f,9)
         },new WeaponSpec[]{
             new("M249",M,100,200,25,.081f,3.50f,.024f), new("Negev",M,150,200,22,.072f,4.00f,.022f)
         }

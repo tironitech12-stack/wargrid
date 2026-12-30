@@ -53,7 +53,7 @@ internal sealed class WindowPanes {
     }
 }
 public partial class Match {
-    readonly ShotHit[] pendingMarks=new ShotHit[12];
+    readonly ShotHit[] pendingMarks=new ShotHit[32];
     int markCount;
     ParticleSystem shards;
     readonly Queue<Transform> marks=new();
@@ -83,7 +83,7 @@ public partial class Match {
         map.panes.Write(w);
         w.Write((byte)markCount);
         for(int i=0;i<markCount;i++){
-            var hit=pendingMarks[i];Put(w,hit.point);Put(w,hit.normal);w.Write((byte)(hit.metal?1:hit.pole?2:0));
+            var hit=pendingMarks[i];Put(w,hit.point);Put(w,hit.normal);w.Write((byte)(hit.blood?3:hit.metal?1:hit.pole?2:0));
         }
         markCount=0;
     }
@@ -94,7 +94,10 @@ public partial class Match {
         for(int i=0;i<n;i++){
             var hit=new ShotHit{point=Get(r),normal=Get(r)};
             byte kind=r.ReadByte();hit.metal=kind==1;hit.pole=kind==2;
-            if((hit.point-cam.transform.position).sqrMagnitude<3600&&hit.normal.sqrMagnitude>.5f)ShowShotImpact(hit);
+            if((hit.point-cam.transform.position).sqrMagnitude<3600&&hit.normal.sqrMagnitude>.5f){
+                if(kind==3)ShowBloodSpray(hit,-hit.normal);
+                else ShowShotImpact(hit);
+            }
         }
     }
     void LateUpdate(){map?.panes.Flush();}

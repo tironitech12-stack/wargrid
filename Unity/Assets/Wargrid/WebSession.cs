@@ -67,6 +67,7 @@ public partial class Match {
                 break;
             case 12 when WebHost:
                 var p=actors[r.ReadByte()];
+                absent.Add(p.id);
                 if(p.Alive)Damage(p,p.hp,p);
                 break;
             case 13:
@@ -74,7 +75,7 @@ public partial class Match {
                 if(WebActive){EndWeb(true);Menu();}
                 WebGLInput.captureAllKeyboardInput=webBuffer[0]==14;
                 break;
-            case 2 when WebHost&&webReady&&!rules.ended:
+            case 2 when WebHost&&webReady&&!rules.Frozen:
                 if(n!=21)throw new InvalidDataException();
                 ReadControls(r,inputs[r.ReadByte()]);
                 break;

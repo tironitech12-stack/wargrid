@@ -7,7 +7,7 @@
     <main>
       <header><b>WARGRID <em>///</em> ONLINE</b><button id="back">Voltar ao jogo</button></header>
       <article id="welcome">
-        <small>ALTO DA BOLA &nbsp; / &nbsp; CORE WAR</small>
+        <small>ALTO DA BOLA &nbsp; / &nbsp; ELIMINAÇÃO • PRIMEIRO A 10</small>
         <h1>Jogue com amigos</h1>
         <label for="nick">Seu nick</label>
         <input id="nick" placeholder="Escolha um apelido" maxlength="14" autocomplete="off" spellcheck="false">
@@ -16,6 +16,8 @@
         <p>A partida rápida busca uma sala pública ou abre uma nova.</p>
         <div class="divider">OU ENTRE POR CÓDIGO</div>
         <div class="row"><input id="code" maxlength="6" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off"><button id="join">Entrar</button></div>
+        <div class="divider">SALAS PÚBLICAS ABERTAS</div>
+        <div id="available"></div>
       </article>
       <article id="room" hidden>
         <div class="row"><div><small id="kind"></small><h1 id="pin"></h1></div>
@@ -29,11 +31,42 @@
   document.querySelector('#unity-fullscreen-container').append(root)
   const el=id=>root.querySelector('#'+id)
   const note=s=>root.querySelector('output').textContent=s
+  // Keep nick and room input out of Unity's canvas keyboard handlers.
+  for(const event of ['keydown','keypress','keyup']){
+    root.addEventListener(event,e=>e.stopPropagation())
+  }
   const queue=[]
   let socket,room,active=false
   try{el('nick').value=localStorage.getItem('wg-nick')||''}catch{}
   const invite=new URLSearchParams(location.search).get('sala')
-  if(invite)el('code').value=invite.toUpperCase().slice(0,6)
+  if((invite&&/^[A-Z2-9]{6}$/i.test(invite))||new URLSearchParams(location.search).get('online')==='1'){
+    el('code').value=(invite||'').toUpperCase()
+    // Wait for Unity before handing the keyboard to the lobby.
+    const release=Uint8Array.of(13)
+    queue.push(release)
+    const loaded=setInterval(()=>{
+      if(queue.includes(release))return
+      clearInterval(loaded)
+      show(null,invite?'Convite para '+el('code').value+' • Escolha seu nick e clique em Entrar.':'Escolha seu nick para jogar online.')
+      el('nick').focus()
+    },200)
+  }
+  let refresh,timeout
+  function browse(){
+    el('available').textContent='Buscando salas…'
+    connect('list')
+  }
+  function renderRooms(rooms){
+    const list=el('available')
+    list.replaceChildren()
+    if(!rooms.length)list.textContent='Nenhuma sala aberta. Use Partida rápida para abrir uma.'
+    for(const {code,count} of rooms){
+      const button=document.createElement('button')
+      button.textContent=code+' · '+count+'/32 · Entrar'
+      button.onclick=()=>{el('code').value=code;connect('join')}
+      list.append(button)
+    }
+  }
   function show(data=null,message=''){
     root.hidden=false
     document.exitPointerLock?.()
@@ -42,7 +75,7 @@
     el('welcome').hidden=!!data
     el('back').textContent=data?'Sair da sala':'Voltar ao jogo'
     note(message)
-    if(!data)return
+    if(!data){if(!socket&&!active)browse();return}
     const {players,me}=data
     el('pin').textContent=data.room
     el('kind').textContent=data.public?'SALA PÚBLICA':'SALA PRIVADA'
@@ -69,8 +102,10 @@
     if(!message&&me===0&&el('ready').disabled)note('Aguardando os convidados confirmarem.')
   }
   function disconnect(){
+    clearInterval(refresh);clearTimeout(timeout)
     if(socket){socket.onclose=socket.onmessage=socket.onopen=null;socket.close();socket=null}
-    active=false;room=null;queue.length=0
+    if(active)queue.length=0
+    active=false;room=null
   }
   function send(data){
     if(socket?.readyState===1)socket.send(data)
@@ -91,7 +126,9 @@
       return
     }
     const m=JSON.parse(data)
-    if(m.error){note(m.error);return}
+    clearTimeout(timeout)
+    if(m.available){renderRooms(m.available);return}
+    if(m.error){if(!room)browse();note(m.error);return}
     if(m.reset){
       if(active){queue.length=0;queue.push(Uint8Array.of(13))}
       active=false;return
@@ -109,15 +146,26 @@
   }
   function connect(type){
     const nick=el('nick').value.trim(),code=el('code').value.trim().toUpperCase()
-    if(!/^[\p{L}\p{N}_-]{3,14}$/u.test(nick))return note('Escolha um nick válido.')
+    if(type!=='list'&&!/^[\p{L}\p{N}_-]{3,14}$/u.test(nick))return note('Escolha um nick válido.')
     if(type==='join'&&code.length!==6)return note('Digite os seis caracteres do código.')
     disconnect()
-    note('Conectando…')
+    const listing=type==='list'
+    if(!listing)note('Conectando…')
+    timeout=setTimeout(()=>{
+      if(listing){disconnect();el('available').textContent='Lista indisponível. Use o código ou Partida rápida.'}
+      else fail('Conexão demorou demais. Tente novamente.')
+    },20000)
     socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
     socket.binaryType='arraybuffer'
-    socket.onopen=()=>send(JSON.stringify({type,nick,code}))
+    socket.onopen=()=>{
+      if(listing){command('list');refresh=setInterval(()=>command('list'),6000)}
+      else send(JSON.stringify({type,nick,code}))
+    }
     socket.onmessage=receive
-    socket.onclose=()=>fail('Conexão encerrada. Crie ou entre em uma sala.')
+    socket.onclose=()=>{
+      if(listing){disconnect();el('available').textContent='Lista indisponível. Tente entrar novamente.'}
+      else fail('Conexão encerrada. Crie ou entre em uma sala.')
+    }
   }
   el('quick').onclick=()=>connect('quick')
   el('create').onclick=()=>connect('create')
@@ -126,7 +174,7 @@
   el('ready').onclick=()=>command(room.me===0?'start':'ready')
   el('copy').onclick=async()=>{
     const link=location.origin+'/?sala='+room.room
-    try{await navigator.clipboard.writeText(link);note('Convite copiado. Abra Jogar agora → Lobby online para entrar.')}
+    try{await navigator.clipboard.writeText(link);note('Convite copiado. Envie o link aos seus amigos.')}
     catch{note(link)}
   }
   el('back').onclick=()=>{

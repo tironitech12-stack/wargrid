@@ -8,8 +8,8 @@ using UnityEngine;
 
 namespace Wargrid {
 public partial class Match {
-    const ushort LanPort=47777,BeaconPort=47778,Protocol=107;
-    const string Beacon="WARGRID-LAN-107";
+    const ushort LanPort=47777,BeaconPort=47778,Protocol=108;
+    const string Beacon="WARGRID-LAN-108";
     enum LanRole { None,Host,Guest }
     LanRole lanRole;
     bool LanHost=>lanRole==LanRole.Host;
