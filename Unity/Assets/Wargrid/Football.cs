@@ -52,8 +52,12 @@ public partial class Match {
             if(!p.Alive)continue;
             var diff=pos-p.Pos;
             if(diff.y<-.1f||diff.y>1.25f||diff.sqrMagnitude>2.25f)continue;
-            bool kick=p==hero?interact:IsRemote(p)&&inputs[p.id].remoteUse;
-            var forward=Quaternion.Euler(0,p==hero?yaw:p.angle,0)*Vector3.forward;
+            bool kick=p==hero&&!worker?interact:IsRemote(p)&&inputs[p.id].remoteUse;
+            var forward=Quaternion.Euler(0,p==hero&&!worker?yaw:p.angle,0)*Vector3.forward;
+            if(mode==Format.Football&&(IsRemote(p)?substitutes.Contains(p.id):p!=hero)){
+                kick=true;
+                forward=Flat(Vector3.forward*(Side(p.team)==0?27:-27)-pos).normalized;
+            }
             if(Physics.Linecast(p.Pos+Vector3.up*.55f,pos,Morro.Mask))continue;
             if(kick&&Vector3.Dot(forward,Flat(diff).normalized)>-.15f){
                 ballVelocity=forward*16+Vector3.up*4.1f;kickAt=clock+.4f;Sound(pos,.65f);break;
@@ -79,6 +83,11 @@ public partial class Match {
                 float bounce=ballVelocity.y<-.65f?-ballVelocity.y*.54f:0;
                 ballVelocity=Vector3.MoveTowards(Flat(ballVelocity),Vector3.zero,h*3.8f)+Vector3.up*bounce;
             }
+        }
+        if(mode==Format.Football&&Mathf.Abs(pos.z)>27.14f&&Mathf.Abs(pos.x)<3&&pos.y<2.5f){
+            int scorer=pos.z>0?0:1;
+            ScoreObjective(scorer);Toast(scorer==0?"GOL DO AZUL":"GOL DO RUBRO");
+            ballVelocity=Vector3.zero;pos=Vector3.up*(Radius+.05f);kickAt=clock+1;
         }
         if(Mathf.Abs(pos.x)>20||Mathf.Abs(pos.z)>29){
             ballVelocity=Vector3.zero;pos=Vector3.up*(Radius+.05f);

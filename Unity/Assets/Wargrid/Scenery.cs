@@ -7,11 +7,27 @@ public partial class Match {
     int scenery,outfit;
     static readonly string[] Fabrics={"ORIGINAL","OLIVA","AREIA"};
     internal int SceneQuality=>scenery;
-    bool graphicsOpen;
+    bool graphicsOpen,leftHanded,aimBrake;
+    int MobileFps=>PlayerPrefs.GetInt("fps60",0)==1?60:30;
+    float touchSize=1;
+    float PadCenter=>leftHanded?W-147:147;
+    bool TouchTarget(){
+        if(!Application.isMobilePlatform||!aimBrake||WebActive||LanActive)return false;
+        var center=cam.transform.forward;
+        foreach(var p in actors){
+            if(!p.Alive||p.team==hero.team)continue;
+            var ray=p.Eye-hero.Eye;
+            if(ray.sqrMagnitude<1600&&Vector3.Dot(center,ray.normalized)>.996f&&
+                !Smoky(hero.Eye,p.Eye)&&!Physics.Linecast(hero.Eye,p.Eye,Morro.Mask))return true;
+        }
+        return false;
+    }
     static readonly string[] Levels={"BAIXO","MÉDIO","ALTO","ULTRA"};
     static readonly int[] Ranges={0,32,54,80};
     void ApplyScenery(int value){
         scenery=Mathf.Clamp(value,0,3);
+        if(cam)cam.farClipPlane=scenery==0?183:scenery==1?236:340;
+        if(Application.isMobilePlatform)QualitySettings.globalTextureMipmapLimit=scenery==0?1:0;
         QualitySettings.shadows=scenery==0?ShadowQuality.Disable:scenery==1?ShadowQuality.HardOnly:ShadowQuality.All;
         QualitySettings.shadowDistance=Ranges[scenery];
         QualitySettings.shadowResolution=(ShadowResolution)scenery;
@@ -24,6 +40,10 @@ public partial class Match {
     float nextPerformanceSample,frameSeconds;
     int sampleFrames,goodSamples,ceiling;
     void LoadPreferences(){
+        ReadHud();
+        touchSize=Mathf.Clamp(PlayerPrefs.GetFloat("touchSize",1),.8f,1.05f);
+        leftHanded=PlayerPrefs.GetInt("leftHanded",0)==1;
+        aimBrake=PlayerPrefs.GetInt("aimBrake",0)==1;
         lookSensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("lookSpeed",1),.25f,2);
         aimSensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("aimSpeed",1),.25f,2);
         bool light=Application.isMobilePlatform||Application.platform==RuntimePlatform.WebGLPlayer;
@@ -42,17 +62,22 @@ public partial class Match {
         if(now<nextPerformanceSample)return;
         float fps=sampleFrames/Mathf.Max(.01f,frameSeconds);
         bool mobile=Application.isMobilePlatform;
-        if(fps<(mobile?24:42)&&scenery>0)ApplyScenery(scenery-1);
-        goodSamples=fps>(mobile?28:56)?goodSamples+1:0;
+        float target=mobile?MobileFps:60;
+        if(fps<target*(mobile?.8f:.7f)&&scenery>0)ApplyScenery(scenery-1);
+        goodSamples=fps>target*(14f/15f)?goodSamples+1:0;
         if(goodSamples>=3&&scenery<ceiling){ApplyScenery(scenery+1);goodSamples=0;}
         frameSeconds=0;sampleFrames=0;nextPerformanceSample=now+5;
     }
     void CloseGraphics(){
+        PlayerPrefs.SetFloat("touchSize",touchSize);
+        PlayerPrefs.SetInt("leftHanded",leftHanded?1:0);
+        PlayerPrefs.SetInt("aimBrake",aimBrake?1:0);
         PlayerPrefs.SetFloat("aimSpeed",aimSensitivity);
         PlayerPrefs.SetFloat("lookSpeed",lookSensitivity);
-        PlayerPrefs.Save();graphicsOpen=false;
+        WriteHud();editingHud=false;dragKey=-1;PlayerPrefs.Save();graphicsOpen=false;
     }
     void DrawScenery(float mid){
+        if(editingHud){DrawHudEditor(mid);return;}
         float y=H*.5f-303;
         Panel(new(0,0,W,H),ink);
         Panel(new(mid-360,y,720,606),steel);
@@ -84,8 +109,47 @@ public partial class Match {
         }
         Slider("CÂMERA",y+373,ref lookSensitivity);
         Slider("MIRA",y+424,ref aimSensitivity);
-        Text(new(mid-330,y+475,660,32),"Q ou roda do mouse   /   Trocar arma       V   /   Arma anterior",16,Color.white);
+        if(Application.isMobilePlatform){
+            if(Button(new(mid-306,y+472,182,39),leftHanded?"CANHOTO":"DESTRO",leftHanded,16))leftHanded=!leftHanded;
+            if(Button(new(mid-117,y+472,221,39),aimBrake?"AJUDA LOCAL  ON":"AJUDA LOCAL  OFF",aimBrake,15))aimBrake=!aimBrake;
+            if(Button(new(mid+110,y+472,196,39),"BOTÕES  "+Mathf.RoundToInt(touchSize*100)+"%",false,15)){
+                touchSize=touchSize>.99f?touchSize>1.01f?.8f:1.05f:touchSize<.85f?.9f:1;
+                for(int i=0;i<actions.Length;i++)if(i!=11&&HudConflict(i)){touchSize=.8f;break;}
+            }
+        }else Text(new(mid-330,y+475,660,32),"Q ou roda do mouse   /   Trocar arma       V   /   Arma anterior",16,Color.white);
+        if(Application.isMobilePlatform){
+            if(Button(new(mid-305,y+525,180,55),MobileFps+" FPS",false,18)){
+                PlayerPrefs.SetInt("fps60",MobileFps==30?1:0);
+                Application.targetFrameRate=MobileFps;nextPerformanceSample=0;
+            }
+            if(Button(new(mid+125,y+525,180,55),"EDITAR HUD",false,18))editingHud=true;
+        }
         if(Button(new(mid-108,y+525,216,55),"VOLTAR"))CloseGraphics();
+    }
+    Mesh contactMesh;
+    Material contactMaterial;
+    void DrawContacts(){
+        if(!playing||worker||scenery!=0||!cam)return;
+        if(!contactMesh){
+            contactMaterial=new Material(Shader.Find("Sprites/Default"));
+            const int segments=16;
+            var points=new Vector3[segments+1];
+            var colors=new Color[segments+1];
+            var faces=new int[segments*3];
+            colors[0]=new Color(0,0,0,.48f);
+            for(int i=0;i<segments;i++){
+                float angle=i*Mathf.PI*2/segments;
+                points[i+1]=new Vector3(.49f*Mathf.Cos(angle),0,.36f*Mathf.Sin(angle));
+                faces[3*i+1]=1+(i+1)%segments;faces[3*i+2]=i+1;
+            }
+            contactMesh=new Mesh{name="Contato",vertices=points,colors=colors,triangles=faces};
+        }
+        foreach(var actor in actors){
+            if(!actor.Alive||actor.Airborne||(cam.transform.position-actor.Pos).sqrMagnitude>324)continue;
+            if(!Physics.Raycast(actor.Pos+Vector3.up*.25f,Vector3.down,out var hit,.55f,Morro.Mask,QueryTriggerInteraction.Ignore)||hit.normal.y<.8f)continue;
+            var matrix=Matrix4x4.TRS(hit.point+hit.normal*.018f,Quaternion.FromToRotation(Vector3.up,hit.normal)*actor.transform.rotation,Vector3.one);
+            Graphics.DrawMesh(contactMesh,matrix,contactMaterial,0,cam,0,null,UnityEngine.Rendering.ShadowCastingMode.Off,false);
+        }
     }
     ParticleSystem dust;
     internal void Dust(Vector3 point,bool burst=false){

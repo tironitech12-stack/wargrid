@@ -5,12 +5,13 @@ namespace Wargrid {
 // Static, collision-free batches. UV.x stores the displacement allowed at each vertex.
 internal sealed class Bairro:MonoBehaviour {
     sealed class Batch {
+        public Matrix4x4 lot=Matrix4x4.identity;
         readonly List<Vector3> points=new(),weights=new();
         readonly List<Color32> colors=new();
         readonly List<int> faces=new();
         public void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color bottom,Color top,float sway=0,float flight=-1){
             int n=points.Count;
-            points.Add(a);points.Add(b);points.Add(c);points.Add(d);
+            points.Add(lot.MultiplyPoint3x4(a));points.Add(lot.MultiplyPoint3x4(b));points.Add(lot.MultiplyPoint3x4(c));points.Add(lot.MultiplyPoint3x4(d));
             colors.Add(bottom);colors.Add(bottom);colors.Add(top);colors.Add(top);
             Vector3 pin=new(0,flight<0?0:2,flight);
             weights.Add(pin);weights.Add(pin);pin.x=sway;weights.Add(pin);weights.Add(pin);
@@ -33,6 +34,7 @@ internal sealed class Bairro:MonoBehaviour {
     static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
     Material wind;
     Renderer flock;
+    public void SetLot(Matrix4x4 lot)=>ground.lot=plants.lot=roofs.lot=lot;
     public void Quality(int level){
         if(flock)flock.enabled=level>0;
         if(wind&&wind.HasProperty("_Motion"))wind.SetFloat("_Motion",level==0?0:1);
@@ -139,7 +141,7 @@ internal sealed class Bairro:MonoBehaviour {
         }
     }
     // Short, non-musical bird calls with a quiet interval at the loop boundary.
-    void Calls(){
+    internal AudioClip Calls(){
         const int rate=22050;
         var clip=AudioClip.Create("Cantos na encosta",rate*9,1,rate,false);
         var samples=new float[clip.samples];
@@ -153,14 +155,7 @@ internal sealed class Bairro:MonoBehaviour {
             }
         }
         clip.SetData(samples,0);assets.Add(clip);
-        for(int i=0;i<4;i++){
-            var go=new GameObject("Aves");go.transform.SetParent(transform,false);
-            go.transform.localPosition=new Vector3(i<2?-33:33,8,i%2==0?-44:44);
-            var source=go.AddComponent<AudioSource>();source.clip=clip;source.loop=true;
-            source.spatialBlend=1;source.rolloffMode=AudioRolloffMode.Linear;
-            source.minDistance=2;source.maxDistance=30;source.volume=.18f;source.priority=230;
-            source.time=i*2;source.Play();
-        }
+        return clip;
     }
     void StreetWear(int sign){
         // Broken tyre tracks approach the pitch but stop before the touch line.
@@ -185,7 +180,7 @@ internal sealed class Bairro:MonoBehaviour {
         }
     }
     public void Finish(int level){
-        Calls();StreetWear(-1);StreetWear(1);
+        StreetWear(-1);StreetWear(1);
         for(int s=-1;s<=1;s+=2)for(int i=-4;i<=4;i++){
             Palm(new Vector3(i*17+Rand()*6,0,s*81),9+Rand()*11);
             Palm(new Vector3(s*83,0,i*17+Rand()*6),10+Rand()*10);

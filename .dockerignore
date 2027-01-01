@@ -5,3 +5,4 @@
 !deploy/online/package.json
 !deploy/online/package-lock.json
 !deploy/online/server.js
+!deploy/online/accounts.js

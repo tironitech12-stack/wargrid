@@ -11,6 +11,19 @@
         #unity-fullscreen-container:fullscreen { width: 100% !important; height: 100% !important }
     `;
     document.head.append(style);
+    const loading = document.querySelector('#unity-loading-container');
+    const bar = document.querySelector('#unity-progress-bar-full');
+    if (loading && bar) {
+        const label = document.createElement('div');
+        label.style.cssText = 'text-align:center;color:#e9f1f5;font:600 14px system-ui;letter-spacing:.08em;margin-top:12px';
+        loading.append(label);
+        const update = () => {
+            const percent = Math.min(100, Math.round(parseFloat(bar.style.width) || 0));
+            label.textContent = percent < 90 ? 'CARREGANDO  ' + percent + '%' : 'PREPARANDO O MAPA';
+        };
+        new MutationObserver(update).observe(bar, {attributes:true,attributeFilter:['style']});
+        update();
+    }
     // Embedded browsers may reject pointer lock even with a user gesture.
     if (!canvas.requestPointerLock) return;
     const lock = canvas.requestPointerLock.bind(canvas);

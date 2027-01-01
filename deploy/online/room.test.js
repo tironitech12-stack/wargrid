@@ -8,7 +8,7 @@ test('sala 16x16, comandos, estado, revanche e desconexões',{timeout:60000},asy
   const clients=[]
   let url=process.env.TEST_WS
   if(!url){
-    const proc=spawn(process.execPath,['server.js'],{cwd:new URL('.',import.meta.url),env:{...process.env,PORT:'18090'}})
+    const proc=spawn(process.execPath,['server.js'],{cwd:new URL('.',import.meta.url),env:{...process.env,WARGRID_DB:':memory:',PORT:'18090'}})
     t.after(()=>proc.kill())
     await once(proc.stdout,'data')
     url='ws://127.0.0.1:18090/play'
@@ -18,7 +18,7 @@ test('sala 16x16, comandos, estado, revanche e desconexões',{timeout:60000},asy
     const c=new WebSocket(url)
     c.inbox=[]
     c.on('message',(b,bin)=>c.inbox.push(bin?b:JSON.parse(b)))
-    c.sendJSON=obj=>c.send(JSON.stringify(obj))
+    c.sendJSON=obj=>c.send(JSON.stringify({revision:114,...obj}))
     c.read=async check=>{
       const until=Date.now()+10000
       while(Date.now()<until){
@@ -35,6 +35,8 @@ test('sala 16x16, comandos, estado, revanche e desconexões',{timeout:60000},asy
   }
   const host=await open()
   clients.push(host)
+  host.sendJSON({type:'create',nick:'Teste',revision:108})
+  await host.read(m=>m.error?.includes('Versão antiga'))
   host.sendJSON({type:'create',nick:'m'})
   await host.read(m=>m.error)
   host.sendJSON({type:'create',nick:'Capitão'})
@@ -75,6 +77,8 @@ test('sala 16x16, comandos, estado, revanche e desconexões',{timeout:60000},asy
   const players=clients.slice(0,32)
   players.slice(1).forEach((c,i)=>c.sendJSON({type:'join',code,nick:'Teste'+i}))
   await host.read(m=>m.players?.length===32)
+  host.sendJSON({type:'mode',mode:2})
+  await host.read(m=>m.error?.includes('quatro'))
   extra.sendJSON({type:'join',code,nick:'Excedente'})
   await extra.read(m=>m.error?.includes('cheia'))
   host.sendJSON({type:'start'})
@@ -95,8 +99,18 @@ test('sala 16x16, comandos, estado, revanche e desconexões',{timeout:60000},asy
     assert.equal(slots.filter(x=>x%2===0).length,16)
   }
   await start()
+  players[1].sendJSON({type:'chat',team:true,text:'Rubro avançando'})
+  assert.equal((await players[3].read(m=>m.chat)).nick,'Teste0')
+  players[1].sendJSON({type:'voice',enabled:true})
+  players[3].sendJSON({type:'voice',enabled:true})
+  players[2].sendJSON({type:'voice',enabled:true})
+  await new Promise(resolve=>setTimeout(resolve,100))
+  assert.ok(!players[2].inbox.some(m=>m.chat||m.voice))
+  assert.ok(players[1].inbox.some(m=>m.voice&&m.peer===3)||players[3].inbox.some(m=>m.voice&&m.peer===1))
+  players[1].send(Buffer.from([15,10,1,0]))
+  assert.deepEqual(await host.read(m=>m[0]===15),Buffer.from([15,1,10,1,0]))
   const state=Buffer.alloc(4700);state[0]=3
-  const input=Buffer.alloc(20);input[0]=2
+  const input=Buffer.alloc(24);input[0]=2;input[19]=9
   for(const c of players.slice(1)){c.send(input);c.send(state)}
   const seen=new Set()
   for(let i=1;i<32;i++)seen.add((await host.read(x=>x[0]===2))[1])

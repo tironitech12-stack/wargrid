@@ -12,11 +12,53 @@ internal sealed class RocinhaGround:MonoBehaviour {
     static readonly string[] Labels={"Terra batida e saibro","Asfalto da via principal","Remendos de asfalto","Cimento dos becos e calçadas","Bloquetes do largo","Grama da quadra — faixa escura","Grama da quadra — faixa clara"};
     const float DirtY=-.017f,RoadY=-.012f,WalkY=-.008f,DetailY=-.004f;
 
-    internal static RocinhaGround Build(Transform parent){
+    readonly System.Collections.Generic.List<(Material mat,Color dry)> paving=new();
+    public void Wet(bool wet){
+        foreach(var p in paving){
+            p.mat.color=wet?p.dry*.73f:p.dry;
+            p.mat.SetFloat("_Glossiness",wet?.68f:.06f);
+            p.mat.SetFloat("_Smoothness",wet?.68f:.06f);
+        }
+    }
+    internal static RocinhaGround Build(Transform parent,bool paulista=false){
         var root=new GameObject("Pisos da Rocinha");root.transform.SetParent(parent,false);
-        var ground=root.AddComponent<RocinhaGround>();ground.Layout();ground.Bake();return ground;
+        var ground=root.AddComponent<RocinhaGround>();ground.paulista=paulista;if(paulista)ground.PaulistaLayout();else ground.Layout();ground.Bake();return ground;
     }
 
+    internal Material RoadMaterial {get;private set;}
+    bool paulista;
+    static float Elevation(float z)=>Mathf.Clamp((Mathf.Abs(z)-34)/3,0,8);
+    void PaulistaLayout(){
+        Rect(Surface.Pavers,0,0,164,216,DirtY);
+        for(int i=0;i<14;i++)Rect(i%2==0?Surface.TurfDark:Surface.TurfLight,0,-26+4*i,38,4,0);
+        foreach(int s in new[]{-1,1}){
+            Rect(Surface.Asphalt,0,s*46,7,24,RoadY);
+            Rect(Surface.Asphalt,0,s*83,7,50,RoadY);
+            Rect(Surface.Asphalt,0,s*31,164,6,RoadY);
+            Rect(Surface.Asphalt,0,s*61,164,6,RoadY);
+            Rect(Surface.Asphalt,0,s*82,164,6,RoadY);
+            Rect(Surface.Concrete,0,s*26,164,4,WalkY);
+            foreach(int k in new[]{-1,1}){
+                Rect(Surface.Concrete,4.25f*k,s*46,1.5f,24,WalkY);
+                foreach(float x in new[]{19.5f,39,59,78}){
+                    Rect(Surface.Asphalt,k*x,s*54,6,108,RoadY);
+                    foreach(int edge in new[]{-1,1})
+                        Rect(Surface.Concrete,k*x+edge*3.65f,s*46,1.3f,24,WalkY);
+                    for(int i=0;i<6;i++)
+                        BrokenPatch(Surface.Repair,k*x+.85f*Mathf.Sin(i*3.4f+x),s*(6+i*13),.55f+i*.09f,1.35f,.009f,i+k*7+(int)x);
+                }
+            }
+            BrokenPatch(Surface.Repair,1.6f*s,37*s,1.1f,1.45f,.008f,22+s);
+            BrokenPatch(Surface.Repair,-1.7f*s,55*s,1.2f,1.6f,.008f,38+s);
+        }
+        TileZones();
+        // Zone boundaries include the foot and crest, so no triangle spans a change in grade.
+        foreach(var patch in patches.Values)for(int i=0;i<patch.Vertices.Count;i++){
+            var v=patch.Vertices[i];
+            v.y=Elevation(v.z)+(v.y<0&&Mathf.Abs(v.z)<34.001f?-.02f:Mathf.Max(0,v.y));
+            patch.Vertices[i]=v;
+        }
+    }
     void Layout(){
         Rect(Surface.Earth,0,0,172,164,DirtY);
         // Keep the same field footprint and leave the existing game markings above the turf.
@@ -65,9 +107,26 @@ internal sealed class RocinhaGround:MonoBehaviour {
             if(float.IsNegativeInfinity(best))continue;
             EmitRect(surface,xs[i-1],xs[i],zs[j-1],zs[j],best==0?0:-.02f);
         }
-        zones.Clear();
+        // Footing needs the original material zones during the entire match.
     }
 
+    internal int Footing(Vector3 pos){
+        if(paulista){
+            float x=Mathf.Abs(pos.x),z=Mathf.Abs(pos.z);
+            if(pos.y>6.9f&&((Mathf.Abs(x-39)<3.3f&&Mathf.Abs(z-19)<1.1f)||(x<5.5f&&Mathf.Abs(z-76)<1.1f)))return 3;
+            if(pos.y>Elevation(z)+.32f)return 1;
+        }
+        if(!paulista&&pos.y>2f)return Mathf.Abs(pos.x)<7&&Mathf.Abs(Mathf.Abs(pos.z)-54)<5?3:1;
+        if(!paulista&&pos.y>.32f)return 1;
+        float best=float.NegativeInfinity;
+        Surface surface=Surface.Earth;
+        foreach(var zone in zones){
+            if(zone.priority<best||!zone.rect.Contains(new Vector2(pos.x,pos.z)))continue;
+            best=zone.priority;surface=zone.surface;
+        }
+        if(paulista&&surface is Surface.Asphalt or Surface.Repair)return 4;
+        return surface switch{Surface.Earth=>0,Surface.TurfDark or Surface.TurfLight=>2,_=>1};
+    }
     Patch For(Surface surface){
         if(!patches.TryGetValue(surface,out var patch))patches[surface]=patch=new Patch();
         return patch;
@@ -105,10 +164,12 @@ internal sealed class RocinhaGround:MonoBehaviour {
             mesh.SetVertices(batch.Vertices);mesh.SetTriangles(batch.Triangles,0);mesh.SetUVs(0,uv);mesh.RecalculateNormals();mesh.RecalculateTangents();
             var material=new Material(shader){name=Labels[id]};assets.Add(material);
             material.mainTexture=surface==Surface.TurfDark||surface==Surface.TurfLight?turf:TextureFor(surface);
+            if(surface==Surface.Asphalt)RoadMaterial=material;
             if(surface==Surface.Concrete)Concrete=material.mainTexture;
             Match.Instance?.relief?.Bind(material);
             material.color=surface==Surface.TurfLight?Color.white:surface==Surface.TurfDark?new Color(.81f,.89f,.82f):Color.white;
             material.SetFloat("_Glossiness",.06f);material.SetFloat("_Smoothness",.06f);
+            paving.Add((material,material.color));
             var ground=new GameObject(Labels[id]);ground.transform.SetParent(transform,false);
             ground.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=ground.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;renderer.shadowCastingMode=ShadowCastingMode.Off;
@@ -116,7 +177,7 @@ internal sealed class RocinhaGround:MonoBehaviour {
     }
 
     Texture2D TextureFor(Surface surface){
-        const int size=256;
+        int size=surface==Surface.Earth?512:256;
         var tex=new Texture2D(size,size,TextureFormat.RGBA32,true){name=Labels[(int)surface]+" — cor",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear,anisoLevel=8};
         assets.Add(tex);
         var pixels=new Color32[size*size];
@@ -126,11 +187,33 @@ internal sealed class RocinhaGround:MonoBehaviour {
             float grit=(grain-.5f)*.075f+(mottle-.5f)*.12f;
             Color color;
             switch(surface){
-                case Surface.Earth:
-                    color=Color.Lerp(new(.37f,.24f,.16f),new(.63f,.47f,.30f),macro);
-                    if(grain>.956f&&mottle>.39f)color=Color.Lerp(color,new(.61f,.58f,.47f),.64f);
-                    if(macro>.65f&&mottle>.49f)color=Color.Lerp(color,new(.29f,.34f,.17f),.32f);
+                case Surface.Earth:{
+                    float clump=Tile(u,v,58,76,191);
+                    float rut=Tile(u+.016f*macro,v,66,4,35);
+                    float clay=Mathf.Clamp01(macro*.61f+mottle*.27f+clump*.34f-.12f);
+                    color=Color.Lerp(new(.29f,.16f,.094f),new(.78f,.58f,.37f),clay);
+                    float crack=Mathf.Abs(Tile(u+.025f*mottle,v,12,16,132)-.5f);
+                    if(crack<.025f&&macro>.49f)color*=.72f+crack*10;
+                    color*=.86f+.25f*rut;
+                    if(macro>.62f&&mottle>.5f)color=Color.Lerp(color,new(.34f,.35f,.18f),.4f);
+                    // Parallel tire impressions fade into the dry earth between damp patches.
+                    float lateral=Mathf.Abs(u-.5f+.038f*Mathf.Sin(6.283185f*v)+.013f*(mottle-.5f));
+                    float track=Mathf.Clamp01((.033f-Mathf.Abs(lateral-.166f))*135);
+                    float tread=Mathf.Repeat(v*38+Mathf.Abs(lateral-.166f)*14,1);
+                    color*=1-track*Mathf.Clamp01((macro-.33f)*3)*(tread<.44f?.22f:.079f);
+                    grit*=1.65f;
+                    // Embedded pebbles with a lit lip and a short contact shadow.
+                    int cx=x/8,cy=y/8;
+                    float pebble=Random01(cx,cy);
+                    if(pebble>.64f){
+                        float sxPebble=x%8-3.5f+(Random01(cx+77,cy)-.5f)*2;
+                        float syPebble=(y%8-3.5f+(Random01(cx,cy+19)-.5f)*2)*1.34f;
+                        float radius=.7f+Random01(cx+39,cy)*1.75f;
+                        if(sxPebble*sxPebble+syPebble*syPebble<radius*radius)color=Color.Lerp(color,new(.69f,.60f,.49f),.62f)*(.99f+.14f*(syPebble-sxPebble));
+                        else if((sxPebble-.65f)*(sxPebble-.65f)+(syPebble+.85f)*(syPebble+.85f)<radius*radius)color*=.63f;
+                    }
                     break;
+                }
                 case Surface.Asphalt:
                 case Surface.Repair:
                     bool repair=surface==Surface.Repair;
@@ -139,7 +222,14 @@ internal sealed class RocinhaGround:MonoBehaviour {
                     float gritPatch=Tile(u,v,21,18,42);
                     color*=1-.32f*oil-.12f*gritPatch;
                     if(grain>.87f&&gritPatch>.62f)color*=1.35f;
+                    if(grain<.14f&&gritPatch>.48f)color*=.79f;
+                    color*=.93f+.14f*Tile(u,v,9,15,34);
                     if(grain>.925f)color=Color.Lerp(color,new(.60f,.58f,.51f),.35f*mottle);
+                    if(paulista){
+                        float fissure=Mathf.Abs(Tile(u+.05f*grain,v,7,6,17)-.52f);
+                        if(fissure<.026f&&mottle>.48f)color*=.48f+fissure*18;
+                        if(oil>.53f)color=Color.Lerp(color,new Color(.085f,.095f,.104f),.32f);
+                    }
                     if(!repair){
                         float warp=Tile(u,v,5,3,53);
                         float fracture=Mathf.Abs(Tile(u,v,13,10,21)-.50f);

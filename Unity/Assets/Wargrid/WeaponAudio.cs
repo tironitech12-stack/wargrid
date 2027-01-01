@@ -1,6 +1,40 @@
 using UnityEngine;
 
 namespace Wargrid {
+public partial class Match {
+    AudioClip flyby;
+    float nextFlyby;
+    void NearMiss(Vector3 origin,Vector3 end){
+        if(!hero||!hero.Alive||Time.unscaledTime<nextFlyby)return;
+        Vector3 path=end-origin;
+        float length=path.magnitude;
+        if(length<4)return;
+        Vector3 direction=path/length;
+        float along=Vector3.Dot(hero.Eye-origin,direction);
+        if(along<3||along>length-.35f)return;
+        var closest=origin+direction*along;
+        float gap=(hero.Eye-closest).magnitude;
+        if(gap<.27f||gap>1.55f||Physics.Linecast(hero.Eye,closest,Morro.Mask))return;
+        nextFlyby=Time.unscaledTime+.24f;
+        if(!flyby){
+            var rng=new System.Random(375);
+            var samples=new float[3000];
+            float smooth=0;
+            for(int i=0;i<samples.Length;i++){
+                float t=i/(float)samples.Length;
+                float noise=(float)rng.NextDouble()*2-1;
+                smooth+=.45f*(noise-smooth);
+                samples[i]=(smooth+.13f*Mathf.Sin(t*(1710-610*t)))*Mathf.Sin(t*Mathf.PI)*Mathf.Exp(-3*t);
+            }
+            flyby=AudioClip.Create("Rasante",samples.Length,1,24000,false);
+            flyby.SetData(samples,0);
+        }
+        var ear=cam.transform.position;
+        var offset=closest-ear;
+        PlayReport(ear+offset.normalized*Mathf.Max(1.6f,offset.magnitude),flyby,.49f-.21f*gap,1.08f-.1f*gap);
+    }
+    internal bool IsListener(Operator p)=>p==hero;
+}
 internal static class WeaponAudio {
     const int SampleRate=24000;
     public static AudioClip Impact(bool metal){

@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace Wargrid {
 public sealed partial class OperatorPresentation {
-    float stride,aimWeight,settle,pulse;
+    float stride,aimWeight,settle,pulse,inspect,flinch,gait,LandingBlend,lastReload;
+    internal void HitReaction(){flinch=1;inspect=0;}
     struct Contact {
         public Vector3 anchor;
         public float weight;
@@ -12,19 +13,25 @@ public sealed partial class OperatorPresentation {
     // Keep the imported locomotion state machine and its original forward axis.
     public void Pose(float lookPitch,bool ads,float speed,float dt){
         UpdateWeapon(dt);
+        if(owner==Match.Instance.LocalActor&&Input.GetKeyDown(KeyCode.I)&&!ads&&!owner.Healing&&speed<.6f)inspect=2.3f;
+        inspect=ads||speed>.65f||owner.Healing||reloadPose>0||IsSwapping||HandsOccupied||owner.Airborne?0:Mathf.Max(0,inspect-dt);
+        flinch=Mathf.MoveTowards(flinch,0,dt*5.5f);
+        gait+=dt*(owner.low?7:12)*speed;
+        LandingBlend=Mathf.MoveTowards(LandingBlend,owner.Airborne?1:0,dt*6);
         pitch=lookPitch;
-        aimWeight=Mathf.MoveTowards(aimWeight,ads?1:0,dt*9);
+        aimWeight=Mathf.MoveTowards(aimWeight,ads?1:0,dt*12);
         kick=Mathf.MoveTowards(kick,0f,dt*5f);
         pulse*=Mathf.Exp(-dt*19);
         settle=Mathf.Lerp(settle,pulse,1-Mathf.Exp(-dt*12));
         bool airPose=owner.Airborne||owner.LandingTime>0f;
-        stride=owner.Airborne?0:Mathf.MoveTowards(stride,Mathf.Clamp01(speed),dt*(speed>stride?9:14));
+        stride=owner.Airborne?0:Mathf.MoveTowards(stride,Mathf.Clamp01(speed),dt*(speed>stride?12:16));
         rig.SetFloat("Speed",stride);
         rig.SetBool("IsCrouching",owner.low&&!airPose);
         crouchPose?.Update(owner.low&&!airPose,!owner.Airborne,owner.replicaVelocity!=Vector3.zero?owner.replicaVelocity:owner.motor.velocity,dt);
     }
     public void Fire(){
-        kick=1f;
+        kick=1f;inspect=0;
+        if(!owner.Gun.IsMelee)Match.Instance.Eject(owner,false);
         if(!owner.Gun.IsMelee)pulse=Mathf.Min(1.65f,pulse*.38f+(owner.Gun.Spec?.Kick??1f));
     }
     void Plant(AvatarIKGoal goal,ref Contact contact){
@@ -55,6 +62,10 @@ public sealed partial class OperatorPresentation {
                 if(name.Contains("skin")||name.Contains("face")||name.Contains("eye")||name.Contains("pele"))continue;
                 block.Clear();renderer.GetPropertyBlock(block,i);
                 var tint=style==1?new Color(.79f,.87f,.77f):style==2?new Color(1.09f,.97f,.81f):Color.white;
+                tint=Match.Instance.UniformLook(owner,tint);
+                bool pack=name.Contains("bag")||name.Contains("pack")||name.Contains("mochila");
+                if(pack)tint*=new Color(.76f,.81f,.86f);
+                else if(!name.Contains("metal"))tint*=owner.team==0?new Color(.97f,1.06f,1.15f):new Color(1.15f,1.01f,.92f);
                 string prop=mat.HasProperty("_BaseColor")?"_BaseColor":"_Color";
                 if(mat.HasProperty(prop))block.SetColor(prop,mat.GetColor(prop)*tint);
                 if(mat.HasProperty("_Glossiness"))block.SetFloat("_Glossiness",name.Contains("metal")?.48f:.19f);

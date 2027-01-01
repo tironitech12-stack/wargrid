@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace Wargrid {
 internal sealed partial class AltoDaBolaCover:MonoBehaviour {
-    enum Kind { Van, Pipe, Rail, Debris, Wreck, Trash, Shop, StreetProp }
+    enum Kind { Van, Pipe, Rail, Debris, Wreck, Trash, Shop, StreetProp, Bike, Pickup, Compact }
     enum Finish { Concrete, Grime, Brick, Rust, Rubber, Steel, Cream, Green, Glass, Light, Red, Gravel, Charcoal, Zinc, Bag, Paper, Blue, Amber, BurntMetal }
     readonly Dictionary<Finish,List<CombineInstance>> batches=new();
     readonly List<Object> owned=new();
@@ -17,14 +17,15 @@ internal sealed partial class AltoDaBolaCover:MonoBehaviour {
         new(.89f,.83f,.60f),new(.57f,.19f,.14f),new(.49f,.40f,.33f),new(.15f,.132f,.118f),new(.60f,.64f,.62f),
         new(.18f,.205f,.178f),new(.76f,.72f,.60f),new(.21f,.38f,.48f),new(.80f,.52f,.19f)};
 
-    internal static void Build(Transform parent,Mesh cube,IReadOnlyList<Bounds> doorApproaches=null){
-        var root=new GameObject("Coberturas urbanas do Alto da Bola");root.transform.SetParent(parent,false);
+    internal static void Build(Transform parent,Mesh cube,IReadOnlyList<Bounds> doorApproaches=null,bool paulista=false){
+        var root=new GameObject(paulista?"Comércio e ruas de Paraisópolis":"Coberturas urbanas do Alto da Bola");root.transform.SetParent(parent,false);
         var art=root.AddComponent<AltoDaBolaCover>();art.cube=cube;art.doorApproaches=doorApproaches;
         art.cylinder=art.Tube("Tambor / aro",0);
         art.ring=art.Tube("Anel aberto de concreto",.74f);
         art.vanHull=art.Profile("Carroceria chanfrada",new[]{new Vector3(.43f,0,.45f),new Vector3(.50f,.21f,.50f),new Vector3(.49f,.84f,.49f),new Vector3(.45f,1,.46f)});
         art.vanCab=art.Profile("Teto arredondado",new[]{new Vector3(.49f,0,.49f),new Vector3(.47f,.20f,.48f),new Vector3(.44f,.80f,.43f),new Vector3(.38f,1,.38f)});
-        art.Layout();art.StreetArt();art.Bake();
+        if(!paulista)art.Layout();
+        art.StreetArt(paulista);art.Bake();
     }
 
     void Layout(){
@@ -44,9 +45,9 @@ internal sealed partial class AltoDaBolaCover:MonoBehaviour {
         Place(Kind.Debris,72.1f,62,68); Place(Kind.Debris,-72.1f,-62,74);
     }
 
-    void Place(Kind kind,float x,float z,float yaw){
+    void Place(Kind kind,float x,float z,float yaw,float elevation=0){
         Vector2 footprint=kind switch {
-            Kind.Van=>new(2.10f,4.6f),Kind.Pipe=>new(2.82f,2.50f),Kind.Rail=>new(3.08f,1.00f),
+            Kind.Bike=>new(.85f,2.16f),Kind.Van or Kind.Pickup or Kind.Compact=>new(2.10f,4.6f),Kind.Pipe=>new(2.82f,2.50f),Kind.Rail=>new(3.08f,1.00f),
             Kind.Wreck=>new(2.12f,4.20f),Kind.Trash=>new(2.48f,1.42f),Kind.Shop=>new(3.68f,2.24f),_=>new(2.94f,1.46f)};
         var rotation=Quaternion.Euler(0,yaw,0);
         float depthCenter=kind==Kind.Shop?.30f:0;
@@ -57,11 +58,13 @@ internal sealed partial class AltoDaBolaCover:MonoBehaviour {
         var boundsSize=new Vector3(Mathf.Abs(right.x)*half.x+Mathf.Abs(forward.x)*half.z,half.y,
             Mathf.Abs(right.z)*half.x+Mathf.Abs(forward.z)*half.z)*2;
         bool Fits(Vector2 offset,out Vector3 at,out bool blocksDoor){
-            at=new Vector3(x+offset.x,0,z+offset.y);
-            var center=at+rotation*new Vector3(0,height*.5f+.045f,depthCenter);
             blocksDoor=false;
+            at=new Vector3(x+offset.x,elevation,z+offset.y);
+            if(elevation>0&&Mathf.Abs(at.z)-boundsSize.z/2<58)return false;
+            var center=at+rotation*new Vector3(0,height*.5f+.045f,depthCenter);
+
             if(Physics.CheckBox(transform.TransformPoint(center),half,transform.rotation*rotation,Morro.Mask,QueryTriggerInteraction.Ignore))return false;
-            if(kind==Kind.Shop&&doorApproaches!=null){
+            if(doorApproaches!=null){
                 var bounds=new Bounds(center,boundsSize);
                 foreach(var approach in doorApproaches)if(approach.Intersects(bounds)){blocksDoor=true;return false;}
             }
@@ -76,12 +79,14 @@ internal sealed partial class AltoDaBolaCover:MonoBehaviour {
             if(found)break;
         }
         if(found){
-            string label=kind switch {Kind.Van=>"Kombi abandonada",Kind.Pipe=>"Manilhas de concreto",Kind.Rail=>"Viga, pneus e tambor",
+            string label=kind switch {Kind.Bike=>x*z>0?"CG 160":"Hornet 600",Kind.Pickup=>"Utilitário de entregas",Kind.Compact=>"Compacto",Kind.Van=>"Kombi abandonada",Kind.Pipe=>"Manilhas de concreto",Kind.Rail=>"Viga, pneus e tambor",
                 Kind.Wreck=>"Hatch queimado",Kind.Trash=>"Lixo de sarjeta",Kind.Shop=>"Comércio de bairro",_=>"Entulho e chapas"};
             var spot=StreetSpot(label,at,yaw);
-            if(kind==Kind.Van||kind==Kind.Wreck)spot.gameObject.AddComponent<MetalSurface>();
+            if(kind==Kind.Pickup||kind==Kind.Compact||kind==Kind.Van||kind==Kind.Wreck||kind==Kind.Bike)spot.gameObject.AddComponent<MetalSurface>();
             int seed=Mathf.RoundToInt(x*13+z*27);
             switch(kind){
+                case Kind.Bike: Bike(spot,x*z>0);break;
+                case Kind.Pickup: case Kind.Compact: LocalCar(spot,kind==Kind.Pickup,seed);break;
                 case Kind.Van: Van(spot,seed);break;
                 case Kind.Pipe: Pipes(spot,seed);break;
                 case Kind.Rail: Rail(spot,seed);break;
@@ -142,7 +147,37 @@ internal sealed partial class AltoDaBolaCover:MonoBehaviour {
         }
     }
 
+    void LocalCar(Transform t,bool pickup,int seed){
+        var paint=pickup?Finish.Cream:seed%3==0?Finish.Red:Finish.Blue;
+        float z=pickup?.65f:-.24f,length=pickup?1.57f:2.48f;
+        Part(t,vanHull,new(0,.29f,0),new(1.82f,.65f,4.12f),paint);
+        Part(t,vanCab,new(0,.93f,z),new(1.68f,.65f,length),Finish.Glass);
+        Box(t,new(0,1.56f,z),new(1.51f,.09f,length*.89f),paint);
+        HitBox(t,new(0,.63f,0),new(1.8f,.73f,4));
+        HitBox(t,new(0,1.24f,z),new(1.53f,.65f,length*.92f));
+        foreach(int s in new[]{-1,1}){
+            Box(t,new(.82f*s,1.22f,z),new(.08f,.6f,.12f),paint);
+            Box(t,new(.92f*s,1.08f,z+.54f),new(.24f,.15f,.24f),Finish.Charcoal);
+            Box(t,new(.57f*s,.72f,2.02f),new(.44f,.18f,.09f),Finish.Light);
+            Box(t,new(.62f*s,.71f,-2.02f),new(.32f,.19f,.07f),Finish.Red);
+            Box(t,new(0,.42f,s*2.03f),new(1.71f,.14f,.14f),Finish.Charcoal);
+            if(pickup)Box(t,new(.84f*s,1.06f,-1.07f),new(.12f,.38f,1.83f),paint);
+            foreach(int a in new[]{-1,1}){
+                Part(t,cylinder,new(s*.86f,.32f,a*1.31f),new(.64f,.64f,.21f),Finish.Rubber,0,90);
+                Part(t,cylinder,new(s*.97f,.32f,a*1.31f),new(.35f,.35f,.04f),Finish.Zinc,0,90);
+            }
+        }
+        if(pickup){
+            Box(t,new(0,.96f,-1.06f),new(1.57f,.08f,1.8f),Finish.Charcoal);
+            for(int n=0;n<3;n++)Box(t,new(.49f*(n-1),1.25f,-.74f),new(.45f,.5f,.85f),Finish.Grime);
+        }
+    }
+
     void Van(Transform t,int seed){
+        for(int s=-1;s<=1;s+=2){
+            Box(t,new(s*.943f,.77f,0),new(.018f,.042f,3.72f),Finish.Cream);
+            Box(t,new(s*.949f,1.01f,-.34f),new(.027f,.036f,.22f),Finish.Steel);
+        }
         var paint=seed%2==0?Finish.Green:Finish.Cream;
         Part(t,vanHull,new(0,.32f,0),new(1.87f,.79f,4.34f),paint);
         Part(t,vanCab,new(0,1.09f,-.10f),new(1.77f,.70f,4.0f),Finish.Cream);
@@ -255,6 +290,10 @@ internal sealed partial class AltoDaBolaCover:MonoBehaviour {
             var material=new Material(shader){name=batch.name,color=pair.Key==Finish.BurntMetal?Color.white:Palette[(int)pair.Key]};owned.Add(material);
             bool glass=pair.Key==Finish.Glass;
             material.SetFloat("_Glossiness",glass?.31f:.07f);material.SetFloat("_Smoothness",glass?.31f:.07f);
+            if(pair.Key==Finish.Red||pair.Key==Finish.Blue||pair.Key==Finish.Zinc){
+                material.SetFloat("_Glossiness",.46f);
+                material.SetFloat("_Metallic",pair.Key==Finish.Zinc?.42f:.15f);
+            }
             if(pair.Key==Finish.BurntMetal){
                 var burnt=BurntMetalTexture();owned.Add(burnt);material.mainTexture=burnt;
                 MasonryFinish.ProjectBrickUV(mesh,2.6f,1.05f);

@@ -4,6 +4,11 @@ primary_region = "iad"
 [build]
   dockerfile = "Dockerfile"
 
+[[mounts]]
+  source = "wargrid_players"
+  destination = "/data"
+  initial_size = "1gb"
+
 [http_service]
   internal_port = 8080
   force_https = true

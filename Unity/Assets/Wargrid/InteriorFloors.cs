@@ -3,6 +3,7 @@ using System.Collections.Generic;
 namespace Wargrid {
 // One atlas for all floors. The stair opening belongs to the flight BELOW the landing.
 internal sealed class InteriorFloors {
+    internal Matrix4x4 lot=Matrix4x4.identity;
     const int Tile=112, Columns=12, Width=Tile*Columns;
     Color32[] pixels=new Color32[Width*Width];
     readonly List<Vector3> vertices=new();
@@ -56,7 +57,7 @@ internal sealed class InteriorFloors {
         var triangles=surfaces[wood?0:cement?1:2];
         void Point(float x,float z){
             detailUV.Add(new Vector2(x+hx,z+hz)/(wood?2.88f:cement?3.2f:2.56f));
-            vertices.Add(origin+new Vector3(x,level*Morro.FloorHeight+.009f,z));
+            vertices.Add(lot.MultiplyPoint3x4(origin+new Vector3(x,level*Morro.FloorHeight+.009f,z)));
             uv.Add(new Vector2(ox+1+(Tile-2)*(.5f+.5f*x/hx),oy+1+(Tile-2)*(.5f+.5f*z/hz))/Width);
         }
         void Quad(float l,float r,float b,float t){

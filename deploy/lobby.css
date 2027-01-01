@@ -30,3 +30,31 @@
 @media(max-height:540px){#wg-lobby main{padding:10px}#wg-lobby header{padding-bottom:5px}#wg-lobby article{margin:6px auto;padding:10px}#teams{max-height:35vh}}
 #wg-lobby #available {display:flex;gap:8px;flex-wrap:wrap;color:#b7c7d8;max-height:145px;overflow:auto;font-size:14px}
 #wg-lobby #available button {color:#73e5ff;font-size:14px;padding:9px 12px}
+
+#wg-lobby #account{padding:10px 14px;background:#13243a;border-left:3px solid #5ed5ed;margin:8px auto;max-width:900px}
+#wg-lobby summary{cursor:pointer;font-weight:bold;color:#86e6ff}
+#wg-lobby #account .row{margin:10px 0;flex-wrap:wrap;justify-content:flex-start}
+#wg-lobby #account input{flex:1;min-width:150px}
+#wg-lobby #notice{color:#ffc363;margin:5px 0}
+#wg-lobby #account section{align-self:flex-start;white-space:pre-line;line-height:1.8;font-size:14px;flex:1;min-width:200px}
+
+#wg-lobby #levelTrack{width:100%;height:9px;accent-color:#fbb232}
+#wg-lobby #rankInfo{font-weight:700;color:#72deff}
+#wg-lobby #roomLog{overflow:auto;max-height:100px;overflow-wrap:anywhere;line-height:1.6;font-size:14px}
+#wg-lobby #roomTalk input{flex:1;min-width:0}
+#wg-talk{position:fixed;left:1.8%;bottom:19%;z-index:16;max-width:min(450px,86vw);font:14px/1.45 Arial,sans-serif;color:white;pointer-events:none}
+#wg-talk [role=log] div{background:#071623d9;padding:4px 9px;overflow-wrap:anywhere;margin-top:2px}
+#wg-talk .bar,#wg-talk form:not([hidden]){display:flex;gap:4px;pointer-events:auto;margin-top:5px}
+#wg-talk input,#wg-talk button{background:#071623dd;color:#fff;border:1px solid #55829980;padding:7px;font:inherit;border-radius:4px}
+#wg-talk input{min-width:0;flex:1}
+#wg-talk button{cursor:pointer}
+#wg-talk button.on{background:#176e50}
+@media(pointer:coarse){#wg-talk{bottom:auto;top:15%;left:23%;font-size:12px}#wg-talk button{padding:5px}}
+
+#wg-lobby .wg-rank{display:flex;align-items:center;gap:14px;padding:11px;background:linear-gradient(110deg,#213955,#112238);border:1px solid #2c4a65}
+#wg-lobby .wg-rank>div{flex:1}
+#wg-lobby #rankBadge{display:grid;place-items:center;width:52px;height:57px;font-size:24px;color:#112337;background:linear-gradient(135deg,#f7ffff,#8698ad);clip-path:polygon(50% 0,96% 22%,88% 76%,50% 100%,12% 76%,4% 22%)}
+#wg-lobby #rankBadge[data-rank=Ouro]{background:linear-gradient(135deg,#fff3ae,#d9891b)}
+#wg-lobby #rankBadge[data-rank=Bronze]{background:linear-gradient(135deg,#f3ba86,#995832)}
+#wg-lobby #rankBadge[data-rank=Diamante]{background:linear-gradient(135deg,#efffff,#37d8ef)}
+#wg-lobby #rankBadge[data-rank=Elite]{background:linear-gradient(135deg,#f8c3ff,#b088fa)}

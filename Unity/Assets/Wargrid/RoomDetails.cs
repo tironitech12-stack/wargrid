@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Wargrid {
 // Furniture accents share one palette. Solid cover always remains in the main batches.
 internal sealed class RoomDetails:MonoBehaviour {
-    readonly List<(Renderer renderer,Vector3 center,Vector3 extent,int side,int front)> rooms=new();
+    readonly List<(Renderer renderer,Transform house,Vector3 extent,int side,int front)> rooms=new();
     readonly List<CombineInstance> boxes=new();
     readonly List<Vector2> uv=new();
     readonly Dictionary<string,int> indices=new();
@@ -12,10 +12,10 @@ internal sealed class RoomDetails:MonoBehaviour {
     readonly Dictionary<Mesh,Vector2[]> coords=new();
     readonly List<Mesh> owned=new();
     internal readonly InteriorFloors floors=new();
-    readonly List<(Bounds bounds,Vector3 lamp)> lights=new();
+    readonly List<(Bounds bounds,Vector3 lamp,Matrix4x4 inverse)> lights=new();
     Light glow;
     public void Lamp(Vector3 origin,Vector3 size,Vector3 pos){
-        lights.Add((new Bounds(origin+Vector3.up*size.y*.5f,size),origin+pos));
+        lights.Add((new Bounds(origin+Vector3.up*size.y*.5f,size),floors.lot.MultiplyPoint3x4(origin+pos),floors.lot.inverse));
     }
     static Mesh Cushion(){
         var mesh=new Mesh{name="Estofado"};
@@ -73,7 +73,7 @@ internal sealed class RoomDetails:MonoBehaviour {
         var r=obj.AddComponent<MeshRenderer>();r.sharedMaterial=finish;
         if(!permanent){
             r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            rooms.Add((r,house.position,extent,side,front));
+            rooms.Add((r,house,extent,side,front));
         }
         boxes.Clear();uv.Clear();
     }
@@ -100,11 +100,11 @@ internal sealed class RoomDetails:MonoBehaviour {
         var eye=view.transform.position;
         glow.enabled=false;
         if(Match.Instance.SceneQuality>0)foreach(var room in lights){
-            if(!room.bounds.Contains(eye))continue;
+            if(!room.bounds.Contains(room.inverse.MultiplyPoint3x4(eye)))continue;
             glow.transform.position=room.lamp;glow.enabled=true;break;
         }
         foreach(var room in rooms){
-            var offset=eye-room.center;
+            var offset=room.house.InverseTransformPoint(eye);
             // Two solid walls and a solid ceiling. Only cull from the closed quadrant.
             bool hidden=offset.y>room.extent.y+.1f||
                 (offset.x*room.side<room.extent.x-.3f&&offset.z*room.front<room.extent.z-.3f&&

@@ -6,37 +6,80 @@ public partial class Match {
     float killUntil,lookSensitivity,aimSensitivity;
     bool SwitchSlot(Operator actor,int request){
         int slot=request<0?(actor.slot+1)%actor.guns.Length:request;
+        if(slot==0&&!actor.primary)slot=actor.slot==1?2:1;
         if(slot>=actor.guns.Length||slot==actor.slot)return false;
         if(actor==hero)previousSlot=actor.slot;
         actor.Gun.finish=0;actor.slot=slot;return true;
     }
+    float RadarZ=>inSP?.8f:1f;
     void BuildRadar(){
         const int size=364;
         var pixels=new Color32[size*size];
         void RectAt(float x,float z,float w,float h,Color color){
             int l=Mathf.Clamp(Mathf.RoundToInt(182+2*x-w),0,size);
             int r=Mathf.Clamp(Mathf.RoundToInt(182+2*x+w),0,size);
-            int b=Mathf.Clamp(Mathf.RoundToInt(182+2*z-h),0,size);
-            int t=Mathf.Clamp(Mathf.RoundToInt(182+2*z+h),0,size);
+            int b=Mathf.Clamp(Mathf.RoundToInt(182+(2*z-h)*RadarZ),0,size);
+            int t=Mathf.Clamp(Mathf.RoundToInt(182+(2*z+h)*RadarZ),0,size);
             for(int j=b;j<t;j++)for(int i=l;i<r;i++)pixels[j*size+i]=color;
         }
-        RectAt(0,0,182,182,ink);
-        RectAt(0,0,164,160,new Color(.105f,.15f,.18f,.95f));
+        RectAt(0,0,182,182/RadarZ,ink);
+        RectAt(0,0,164,inSP?216:160,new Color(.105f,.15f,.18f,.95f));
         var street=new Color(.19f,.26f,.29f);
         for(int s=-1;s<=1;s+=2){
+            if(inSP){
+                RectAt(0,s*46,164,24,street);
+                var walls=new Color(.35f,.39f,.41f);
+                foreach(int x in new[]{10,29,49,69})
+                    for(int k=-1;k<=1;k+=2)RectAt(k*x,s*46,10,24,walls);
+                foreach(int k in new[]{-1,1}){
+                    foreach(int x in new[]{10,29,49})RectAt(k*x,s*46,10,3,street);
+                    RectAt(k*39,s*19,7,2,amber);
+                    RectAt(k*77,s*46,3,24,amber);
+                }
+                RectAt(s*11,s*84,16,1,walls);
+                RectAt(-s*11,s*84,16,1,walls);
+                RectAt(0,s*80,8,1,walls);
+                RectAt(-58+s*5,0,4,6,amber);
+                RectAt(0,s*76,10,2,amber);
+                foreach(int k in new[]{-1,1})foreach(int x in new[]{11,28,48,69}){
+                    float z=s*(x==11?70:13);
+                    RectAt(k*(x+7),z,2,14,amber);
+                }
+                continue;
+            }
             RectAt(s*38.5f,0,7,156,street);
             RectAt(0,s*39,80,5,street);
             RectAt(s*57.6f,0,4,153,street);
         }
-        foreach(var house in map.footprints)RectAt(house.center.x,house.center.y,house.width,house.height,new Color(.32f,.37f,.39f));
+        for(int n=0;n<map.footprints.Count;n++){
+            var house=map.footprints[n];
+            var inverse=Quaternion.Inverse(map.lotAngles[n]);
+            int cx=182+Mathf.RoundToInt(2*house.center.x),cz=182+Mathf.RoundToInt(2*RadarZ*house.center.y);
+            for(int j=-21;j<=21;j++)for(int i=-21;i<=21;i++){
+                var v=inverse*new Vector3(i,0,j/RadarZ);
+                if(Mathf.Abs(v.x)<=house.width&&Mathf.Abs(v.z)<=house.height)
+                    pixels[(cz+j)*size+cx+i]=new Color(.32f,.37f,.39f);
+            }
+        }
         var line=new Color(.47f,.64f,.56f);
         RectAt(0,0,38,56,line);RectAt(0,0,36,54,new Color(.14f,.34f,.27f));
         RectAt(0,0,36,1,line);
-        radar=new Texture2D(size,size,TextureFormat.RGBA32,false){name="Planta do Alto da Bola",wrapMode=TextureWrapMode.Clamp};
+        RectAt(0,0,1,54,line);
+        for(int side=-1;side<=1;side+=2){
+            RectAt(0,side*27,6,2,Color.white);
+            if(inSP)continue;
+            RectAt(side*79,0,4,27,amber);
+            Vector3 a=Morro.RoofExit(-1,side),b=Morro.RoofExit(1,side);
+            for(int j=0;j<=24;j++){
+                var point=Vector3.Lerp(a,b,j/24f);
+                RectAt(point.x,point.z,2,2,amber);
+            }
+        }
+        radar=new Texture2D(size,size,TextureFormat.RGBA32,false){name=inSP?"Paraisópolis":"Planta do Alto da Bola",wrapMode=TextureWrapMode.Clamp};
         radar.SetPixels32(pixels);radar.Apply(false,true);
     }
     void PlayerArrow(){
-        var pos=new Vector2(115+hero.Pos.x,115-hero.Pos.z);
+        var pos=new Vector2(115+hero.Pos.x,115-hero.Pos.z*RadarZ);
         var matrix=GUI.matrix;
         GUIUtility.RotateAroundPivot(yaw,pos);
         Panel(new(pos.x-5,pos.y-5,10,10),ink);

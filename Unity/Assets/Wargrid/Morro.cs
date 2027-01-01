@@ -10,9 +10,25 @@ public sealed partial class Morro {
     readonly Dictionary<string,Material> materials=new();
     readonly Dictionary<string,List<CombineInstance>> parts=new();
     readonly List<Bounds> doorApproaches=new();
+    readonly List<(Transform panel,Vector3 closed,BoxCollider box)> gates=new();
+    internal void OpenRoutes(){
+        foreach(var g in gates)g.box.enabled=false;
+    }
+    internal void Doors(List<Operator> actors,float dt){
+        foreach(var g in gates){
+            var center=g.panel.parent.TransformPoint(g.closed);
+            bool open=false;
+            foreach(var p in actors){
+                if(p.Alive&&(p.Pos+Vector3.up-center).sqrMagnitude<12){open=true;break;}
+            }
+            var goal=g.closed+Vector3.right*(open?1.83f:0);
+            g.panel.localPosition=Vector3.MoveTowards(g.panel.localPosition,goal,dt*6);
+            g.box.enabled=!open&&(g.panel.localPosition-g.closed).sqrMagnitude<.001f;
+        }
+    }
     readonly Transform root;
     readonly RoomDetails details;
-    readonly RocinhaGround ground;
+    internal readonly RocinhaGround ground;
     internal readonly Bairro bairro;
     internal readonly List<Rect> footprints=new();
     internal readonly WindowPanes panes=new();
@@ -93,7 +109,7 @@ if(style<=2)return brick;
     void Mark(Vector3 p,Vector3 normal,float width,float height,int variant){
         string key=MasonryFinish.StreetPrefix+variant;
         if(!parts.TryGetValue(key,out var list))parts[key]=list=new();
-        list.Add(new CombineInstance{mesh=decal,transform=Matrix4x4.TRS(p,Quaternion.LookRotation(normal),new Vector3(width,height,1))});
+        list.Add(new CombineInstance{mesh=decal,transform=lot*Matrix4x4.TRS(p,Quaternion.LookRotation(normal),new Vector3(width,height,1))});
     }
     public Transform Part(Transform parent,Vector3 p,Vector3 size,string color,PrimitiveType type=PrimitiveType.Cube){
         var o=GameObject.CreatePrimitive(type);
@@ -103,11 +119,11 @@ if(style<=2)return brick;
     }
     void Block(Vector3 p,Vector3 size,string c,bool solid=false,float roll=0,Transform parent=null){
         if(!parts.TryGetValue(c,out var list))parts[c]=list=new();
-        list.Add(new CombineInstance{mesh=cube,transform=Matrix4x4.TRS(p,Quaternion.Euler(0,0,roll),size)});
+        list.Add(new CombineInstance{mesh=cube,transform=lot*Matrix4x4.TRS(p,Quaternion.Euler(0,0,roll),size)});
         if(solid)Solid(p,size,parent);
     }
-    void Solid(Vector3 p,Vector3 size,Transform parent=null){
-        var o=new GameObject("Parede"){layer=Wall};o.transform.SetParent(parent!=null?parent:root,false);o.transform.position=p;
+    void Solid(Vector3 p,Vector3 size,Transform parent=null,bool timber=false){
+        var o=new GameObject(timber?"Madeira fina":"Parede"){layer=Wall};o.transform.SetParent(parent!=null?parent:root,false);o.transform.position=p;
         o.AddComponent<BoxCollider>().size=size;
     }
     void FacadeDetails(Vector3 p,float w,float d,float h,int side,int front,int style){
@@ -139,12 +155,27 @@ if(style<=2)return brick;
 
         }
     }
-    void House(float x,float z,float w,float d,int floors,float y=0,bool distant=false){
+    internal readonly List<Quaternion> lotAngles=new();
+    Matrix4x4 lot=Matrix4x4.identity;
+
+    void House(float x,float z,float w,float d,int floors,float y=0,bool distant=false,float angle=0,bool outsideSteps=false){
+        var pivot=new Vector3(x,0,z);
+        if(distant)angle=12*Mathf.Sin(x*21+z*3);
+        var turn=Quaternion.Euler(0,angle,0);
+        lot=Matrix4x4.TRS(pivot,turn,Vector3.one)*Matrix4x4.Translate(-pivot);
+        bairro.SetLot(lot);
+        details.floors.lot=lot;
+        if(!distant)lotAngles.Add(turn);
+        BuildLot(x,z,w,d,floors,y,distant,turn,outsideSteps);
+        lot=details.floors.lot=Matrix4x4.identity;
+        bairro.SetLot(lot);
+    }
+    void BuildLot(float x,float z,float w,float d,int floors,float y,bool distant,Quaternion turn,bool outsideSteps){
         float h=floors*FloorHeight;
         var p=new Vector3(x,y,z);
         int style=rnd.Next(Bricks.Length);
         // Reserve distinct façades along the central field as visual landmarks.
-        if(!distant&&Mathf.Abs(x)==29&&Mathf.Abs(z)==11)
+        if(!distant&&Mathf.Abs(x)<33&&Mathf.Abs(z)<16)
             style=x>0?(z<0?4:8):(z<0?5:7);
         string facade=WallFinish(style,floors-1,0,false);
         bool rooftopTank=rnd.Next(3)==0;
@@ -158,7 +189,9 @@ if(style<=2)return brick;
             if(!rooftopTank)bairro.Roof(p+Vector3.up*(h+.13f),w,d);
             if(rooftopTank)Block(p+new Vector3(w*.22f,h+.65f,0),new(1.65f,1.25f,1.55f),"305276");
             for(int j=0;j<floors;j++)for(int k=-1;k<=1;k++){
-                string tint=rnd.Next(6)==0?"AD9472":"30404B";
+                bool lit=rnd.Next(6)==0;
+                // Vary distant glazing without changing the procedural layout seed.
+                string tint=lit?"B89772":(style+j+k)%3==0?"58616A":"424F59";
                 float sillY=1.68f+FloorHeight*j;
                 bool lateral=Mathf.Abs(x)>84&&Mathf.Abs(z)<85;
                 if(lateral)
@@ -217,13 +250,22 @@ if(style<=2)return brick;
                 cursor=b;
                 if(isDoor){
                     const float approachDepth=4.8f,edgeClearance=.25f;
-                    doorApproaches.Add(new Bounds(root.InverseTransformPoint(p+new Vector3(u,top*.5f,front*(d*.5f+approachDepth*.5f))),
-                        new Vector3(opening+2*edgeClearance,top,approachDepth)));
+                    doorApproaches.Add(new Bounds(lot.MultiplyPoint3x4(p+new Vector3(u,top*.5f,front*(d*.5f+approachDepth*.5f))),
+                        new Vector3(opening+2*edgeClearance+Mathf.Abs(turn.y)*2*approachDepth,top,approachDepth+.55f)));
                     for(int s=-1;s<=1;s+=2)WallPiece(sideWall,u+s*(opening/2+.05f),floor+top/2,.11f,top,frame,false,.116f,.10f);
                     WallPiece(sideWall,u,floor+top+.055f,opening+.20f,.11f,frame,false,.116f,.10f);
-                    // Folha recolhida ao lado da passagem: a entrada continua livre.
-                    WallPiece(sideWall,u+opening/2+.43f,floor+top/2,.78f,top-.12f,JoineryPrefix+shutter,false,.18f,.065f);
-                    WallPiece(sideWall,u+opening/2+.12f,floor+1.05f,.10f,.045f,"B9A477",false,.226f,.045f);
+                    if(style%3==0){
+                        var closed=new Vector3(u,top/2,front*(face+.174f));
+                        var panel=Part(building,closed,new Vector3(opening-.04f,top-.06f,.07f),JoineryPrefix+shutter);
+                        panel.gameObject.name="Madeira fina";panel.gameObject.layer=Wall;
+                        var box=panel.gameObject.AddComponent<BoxCollider>();box.enabled=false;
+                        gates.Add((panel,closed,box));
+                        Part(panel,new Vector3(-.4f,0,front*.64f),new Vector3(.038f,.11f,.65f),"B9A477");
+                        for(int n=-2;n<=2;n++)Part(panel,new Vector3(n*.18f,0,front*.52f),new Vector3(.009f,.98f,.06f),"524743");
+                    }else{
+                        WallPiece(sideWall,u+opening/2+.43f,floor+top/2,.78f,top-.12f,JoineryPrefix+shutter,false,.18f,.065f);
+                        WallPiece(sideWall,u+opening/2+.12f,floor+1.05f,.10f,.045f,"B9A477",false,.226f,.045f);
+                    }
                     continue;
                 }
                 int index=(sideWall?3:0)+q+1;
@@ -236,6 +278,9 @@ if(style<=2)return brick;
                         WallPiece(sideWall,u,floor+Mathf.Lerp(bottom,top,slat/9f),opening-.085f,.026f,frame,false,.061f,.024f);
                 }else{
                     WallPiece(sideWall,u,middle,opening-.12f,top-bottom-.12f,GlassPrefix+"88A6AC",false,-.012f,.018f);
+                    if((style+index)%3==1)
+                        for(int edge=-1;edge<=1;edge+=2)for(int pleat=0;pleat<3;pleat++)
+                            WallPiece(sideWall,u+edge*(opening/2-.09f-.06f*pleat),middle,.069f,top-bottom-.12f,pleat==1?"B9A477":"D7C8A9",false,-.108f,.03f);
                     WallPiece(sideWall,u,middle,.052f,top-bottom-.10f,frame,false,.068f,.048f);
                     WallPiece(sideWall,u,middle,opening-.10f,.048f,frame,false,.068f,.048f);
                 }
@@ -295,8 +340,8 @@ if(style<=2)return brick;
                 Piece(stairX,floor+top/2,stepZ,stairWidth,top,tread+.002f,i%2==0?"AAA093":"B5AA9B");
             }
             int plan=(layout+j*layoutStride)%8;
-            InterioresMorro.Furnish((at,size,color,solid,shape)=>{
-                if(solid)Solid(p+at,size,building);
+            InterioresMorro.Furnish((at,size,color,solid,shape,thinWood)=>{
+                if(solid)Solid(p+at,size,building,thinWood);
                 if(solid||size.sqrMagnitude>1.1f)furniture.Add((at,size,color,shape));
                 else details.Add(at,size,color,shape);
             },floor,plan,j,w,d,front,innerSide,decor,details);
@@ -306,7 +351,14 @@ if(style<=2)return brick;
         }
         for(int s=-1;s<=1;s+=2){
             Piece(0,h+.40f,s*face,w,.80f,wall,facade);
-            Piece(s*side,h+.40f,0,wall,.80f,d-2*wall,facade);
+            if(outsideSteps&&s==-innerSide){
+                // Leave a 2.4 m opening onto the landing at the rear corner.
+                Piece(s*side,h+.40f,front*1.2f,wall,.80f,d-2*wall-2.4f,facade);
+            }else if((Mathf.Abs(x)<17||outsideSteps&&Mathf.Abs(x)==48)&&s==innerSide){
+                const float edge=2.62f;
+                float span=d*.5f-wall+edge;
+                Piece(s*side,h+.40f,front*(span*.5f-edge),wall,.80f,span,facade);
+            }else Piece(s*side,h+.40f,0,wall,.80f,d-2*wall,facade);
         }
         details.Bake(building,new Vector3(w*.5f,h,d*.5f),innerSide,front);
         foreach(var item in furniture)details.Add(item.at,item.size,item.color,item.shape);
@@ -338,15 +390,34 @@ if(style<=2)return brick;
             int art=decor.Next(MasonryFinish.Marks);
             Mark(p+new Vector3(-w*.19f,1.47f,-front*(d/2+.006f)),-front*Vector3.forward,3.55f,1.68f,art);
         }
+        building.rotation=turn;
     }
-    public Morro(Transform parent){
-        root=new GameObject("Alto da Bola").transform;root.SetParent(parent);
+    // Offset plots, not the individual pieces, so stairs, interiors and the radar move together.
+    void HillsideLot(int side,int end,int lane,int row){
+        int width=rnd.Next(10,15),floors=rnd.Next(1,4);
+        int key=lane*31+row*17+side*211+end*47;
+        var plot=new System.Random(key);
+        float Shift(float amount)=>(float)(2*plot.NextDouble()-1)*amount;
+        float depth=row==73?8:plot.Next(2)==0?12:13;
+        float x=lane switch{
+            29=>Mathf.Clamp(28.5f+Shift(2.6f),21.1f+width*.5f,35.5f-width*.5f),
+            48=>Mathf.Clamp(49+Shift(3),41.8f+width*.5f,56-width*.5f),
+            _=>67+Shift(3.1f)
+        };
+        float z=row switch{11=>11+Shift(3.4f),35=>35+Shift(2.5f),55=>55+Shift(2.1f),_=>72+Shift(2.1f)};
+        float angle=Shift(lane==29?9:lane==48?10:14);
+        if(lane==29&&row==35)angle*=.5f;
+        if(lane==67&&row==11&&side==1&&end==1){ChapelSquare();return;}
+        House(side*x,end*z,width,depth,floors,angle:angle);
+    }
+    public Morro(Transform parent,bool paulista=false){
+        root=new GameObject(paulista?"Paraisópolis":"Alto da Bola").transform;root.SetParent(parent);
         bairro=root.gameObject.AddComponent<Bairro>();
         decal=MasonryFinish.DecalMesh();
         var temp=GameObject.CreatePrimitive(PrimitiveType.Cube);cube=temp.GetComponent<MeshFilter>().sharedMesh;temp.SetActive(false);Object.Destroy(temp);
         details=root.gameObject.AddComponent<RoomDetails>();details.Setup(cube);
         Solid(new(0,-.32f,0),new(172,.6f,164));
-        ground=RocinhaGround.Build(root);
+        ground=RocinhaGround.Build(root,paulista);
         for(int s=-1;s<=1;s+=2){
             Block(new(18*s,.02f,0),new(.16f,.035f,54),"F4F1DE");
             Block(new(0,.02f,27*s),new(36,.035f,.16f),"F4F1DE");
@@ -387,9 +458,10 @@ if(style<=2)return brick;
                 Block(new(s*21,6,k*29),new(.25f,12,.25f),"414948");
                 Block(new(s*21,12,k*29),new(3.4f,1.6f,.32f),"313940");
                 for(int l=-2;l<=2;l++)Block(new(s*21+l*.63f,12,k*28.8f),new(.47f,1.3f,.13f),"FFF3C4");
+                if(paulista)continue;
                 foreach(int x in new[]{29,48,67})
-                    foreach(int z in new[]{11,35,55,73})House(s*x,k*z,rnd.Next(10,15),z==73?8:13,rnd.Next(1,4));
-                House(12*s,49*k,14,12,2);
+                    foreach(int z in new[]{11,35,55,73})HillsideLot(s,k,x,z);
+                House((12+s*k*1.3f)*s,(49+s*k*2.3f)*k,14,12,2,angle:s*k*8);
                 for(int i=0;i<3;i++)Block(new(s*(23+i),.24f*(i+1),k*23),new(1,.48f*(i+1),8),"BCA68D",true);
                 foreach(int x in new[]{8,37,57}){
                     Block(new(s*x,.68f,k*32),new(4,1.36f,1.5f),CoverWoodPrefix+"745743",true);
@@ -400,11 +472,12 @@ if(style<=2)return brick;
                     }
                 }
             }
+            if(paulista)continue;
             Block(new(s*82,2,0),new(1,4,164),"BC8C69",true);
             Block(new(0,2,s*80),new(164,4,1),"BB805C",true);
             for(int row=0;row<5;row++)for(int i=-11;i<=11;i++){
                 float height=row*8+Mathf.Sin(i*.44f)*row*2.7f+rnd.Next(-3,3);
-                House(i*9+row%2*4,s*(86+row*9),8.8f,9,rnd.Next(2,5),height,true);
+                House(i*9+row%2*4+Mathf.Sin(i*15+row)*1.8f,s*(86+row*9+Mathf.Sin(i*4+row)*2),8.8f,9,rnd.Next(2,5),height,true);
                 if(Mathf.Abs(i)<9)House(s*(88+row*9),i*10,9,10,rnd.Next(2,5),height,true);
             }
         }
@@ -414,7 +487,8 @@ if(style<=2)return brick;
             if(!parts.ContainsKey("FFFFFF"))parts["FFFFFF"]=new();
             parts["FFFFFF"].Add(new CombineInstance{mesh=cube,transform=Matrix4x4.TRS(new Vector3(Mathf.Sin(t)*5,.024f,Mathf.Cos(t)*5),Quaternion.Euler(0,t*Mathf.Rad2Deg,0),new Vector3(.68f,.035f,.13f))});
         }
-        for(int s=-1;s<=1;s+=2){
+        if(paulista)BuildParaisopolis();
+        else for(int s=-1;s<=1;s+=2){
             // Service lanes, rooftop terraces and the two concrete spectator stands.
             for(int k=-1;k<=1;k+=2){
                 for(int r=0;r<4;r++){
@@ -436,7 +510,12 @@ if(style<=2)return brick;
                 Block(new(s*38,.006f,j*3),new(.14f,.01f,1.4f),"D5C7AC");
             }
         }
+        BuildHighRoutes(paulista);
         foreach(var pair in parts){
+            if(paulista&&pair.Value.Count>240&&!pair.Key.StartsWith(GlassPrefix)&&!pair.Key.StartsWith(MasonryFinish.StreetPrefix)){
+                BakeDistrictCells(pair.Key,pair.Value);
+                continue;
+            }
             var o=new GameObject(pair.Key);o.transform.SetParent(root);
             var mesh=new Mesh{indexFormat=IndexFormat.UInt32};
             mesh.CombineMeshes(pair.Value.ToArray());
@@ -451,7 +530,7 @@ if(style<=2)return brick;
         details.Finish();
         bairro.Finish(Match.Instance?Match.Instance.SceneQuality:1);
         parts.Clear();Physics.SyncTransforms();
-        AltoDaBolaCover.Build(root,cube,doorApproaches);
+        AltoDaBolaCover.Build(root,cube,doorApproaches,paulista);
     }
 }
 }

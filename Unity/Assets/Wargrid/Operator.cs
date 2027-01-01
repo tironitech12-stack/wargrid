@@ -1,18 +1,31 @@
 using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine.AI;
 namespace Wargrid {
 public class Operator:MonoBehaviour {
-    public const int MaxHealth=180, KitHealing=55;
+    public const int MaxHealth=150, KitHealing=55;
     public int id,team,hp=MaxHealth,slot,kills,damageDealt,shots,hits,target=-1;
-    public int MedicalKits{get;private set;}=2;
-    public int UseMedicalKit(){
-        if(!Alive||hp>=MaxHealth||MedicalKits<=0)return 0;
-        int recovered=Mathf.Min(KitHealing,MaxHealth-hp);
-        hp+=recovered;MedicalKits--;
-        return recovered;
+    public int MedicalKits{get;private set;}=1;
+    internal const float HealSeconds=2.4f;
+    internal float healingUntil,spawnShield;
+    internal bool Healing=>healingUntil>0;
+    internal void ResetVitals(){MedicalKits=1;healingUntil=0;Airborne=false;LandingTime=0;}
+    internal bool StartHealing(float now){
+        if(!Alive||Healing||hp>=MaxHealth||MedicalKits==0||Gun.finish>now||Traversal!=TraversalKind.None)return false;
+        healingUntil=now+HealSeconds;return true;
     }
+    internal void HealTick(float now){
+        if(!Healing)return;
+        if(!Alive||Traversal!=TraversalKind.None){healingUntil=0;return;}
+        if(now<healingUntil)return;
+        hp=Mathf.Min(hp+KitHealing,MaxHealth);
+        MedicalKits--;healingUntil=0;
+    }
+    public int burstLeft;
+    public float dodgeUntil,dodgeSpeed;
     public float vertical,think,shootAt,blind,lastSeen,plan,angle,step,hurt,stuck,dropLock;
-    public Vector3 goal,heading,old,seen;
+    public Vector3 goal,heading,old,seen,patrol;
+    public float patrolUntil,blockedSince;
     public bool low;
     internal bool humanPlayer;
     internal float lanPitch;
@@ -27,15 +40,49 @@ public class Operator:MonoBehaviour {
         transform.SetPositionAndRotation(pos,Quaternion.Euler(0,facing,0));
         Footstep(delta,dt,!air);
     }
+    internal int cash,assists,deaths,vest;
+    internal bool helmet,primary=true;
+    internal readonly int[] inventory=new int[4];
     public Magazine[] guns=Magazine.Loadout();
     public Magazine Gun=>guns[slot];
     public CharacterController motor;
     public Transform suit,arm,left,right;
     public Vector3 Pos=>transform.position;
-    public Vector3 Eye=>Pos+Vector3.up*(Traversal!=TraversalKind.None?.89f:low?1.06f:1.59f);
+    readonly (float time,Vector3 point)[] trail=new (float,Vector3)[16];
+    int samples;
+    internal void Track(float now){
+        if(samples>0&&now-trail[(samples-1)%trail.Length].time<.012f)return;
+        trail[samples++%trail.Length]=(now,Pos);
+    }
+    internal Vector3 PastOffset(float stamp){
+        for(int n=0;n<Mathf.Min(samples,trail.Length);n++){
+            var sample=trail[(samples-1-n)%trail.Length];
+            if(sample.time>stamp)continue;
+            return Vector3.ClampMagnitude(sample.point-Pos,1.25f);
+        }
+        return Vector3.zero;
+    }
+    internal float lean,fallYaw;
+    Vector3 UprightEye=>Pos+Vector3.up*(Traversal!=TraversalKind.None?.89f:low?1.06f:1.59f);
+    float Reach=>low?.22f:.32f;
+    public Vector3 Eye=>UprightEye+transform.right*(lean*Reach)-Vector3.up*(lean*lean*.06f);
+    internal void Lean(float request,float dt){
+        if(Airborne||Traversal!=TraversalKind.None){lean=0;return;}
+        lean=Mathf.MoveTowards(lean,Mathf.Clamp(request,-1,1),dt*6);
+        if(Mathf.Abs(lean)<.001f)return;
+        var offset=Eye-UprightEye;
+        for(int i=0;i<2;i++){
+            var start=UprightEye-Vector3.up*(i*.24f);
+            if(Physics.CheckSphere(start,.145f,Morro.Mask,QueryTriggerInteraction.Ignore)){lean=0;return;}
+            if(Physics.SphereCast(start,.145f,offset.normalized,out var hit,offset.magnitude,Morro.Mask,QueryTriggerInteraction.Ignore)){
+                float safe=Mathf.Max(0,hit.distance-.025f)/offset.magnitude;
+                lean=Mathf.Sign(lean)*Mathf.Min(Mathf.Abs(lean),safe*offset.magnitude/Reach);
+            }
+        }
+    }
     public bool Alive=>hp>0;
     public void Setup(Morro m,int number,int side,Vector3 start){
-        id=number;team=side;transform.position=start;gameObject.layer=Morro.Body;
+        district=m;id=number;team=side;transform.position=start;gameObject.layer=Morro.Body;
         motor=gameObject.AddComponent<CharacterController>();motor.radius=.37f;motor.height=1.87f;motor.center=Vector3.up*.935f;motor.stepOffset=.32f;motor.skinWidth=.035f;
         suit=new GameObject("Uniforme").transform;suit.SetParent(transform,false);
         string shirt=side==0?"316A89":"B54B33",kit="262C32",pants=side==0?"4C594C":"675346";
@@ -75,9 +122,10 @@ public class Operator:MonoBehaviour {
         Box(new(.22f,1.55f,.48f),new(.115f,.12f,.18f),"192228");
         old=start;think=number*.007f;
     }
+    Morro district;
     AudioSource footstepSource;
     AudioClip walkStep,runStep;
-    float stridePhase=.72f;
+    float stridePhase=.48f,stepDelay,gaitSpeed;
     bool alternateStep;
 
     public void SetFootstepClips(AudioClip walking,AudioClip running){
@@ -88,8 +136,8 @@ public class Operator:MonoBehaviour {
         footstepSource.spatialBlend=1f;
         footstepSource.dopplerLevel=0f;
         footstepSource.rolloffMode=AudioRolloffMode.Linear;
-        footstepSource.minDistance=4f;
-        footstepSource.maxDistance=24f;
+        footstepSource.minDistance=1.5f;
+        footstepSource.maxDistance=16f;
         footstepSource.priority=id==0?64:160;
     }
 
@@ -97,20 +145,45 @@ public class Operator:MonoBehaviour {
         if(!footstepSource||dt<=0f)return;
         displacement.y=0f;
         float distance=displacement.magnitude;
-        if(!grounded||distance<.45f*dt){stridePhase=.72f;return;}
-        float speed=distance/dt;
-        bool running=!low&&speed>=5.6f;
-        var clip=running&&runStep?runStep:walkStep;
-        if(!clip){stridePhase=.72f;return;}
-        float stride=running?1.58f:low?.94f:1.48f;
-        stridePhase+=distance/stride;
-        if(stridePhase<1f)return;
-        stridePhase-=1f;
-        if(running&&Match.Instance)Match.Instance.Dust(transform.position);
+        stepDelay=Mathf.Max(0,stepDelay-dt);
+        if(!Alive||!grounded||distance>2.5f||Traversal!=TraversalKind.None){
+            gaitSpeed=0;stridePhase=.48f;
+            return;
+        }
+        // Average network interpolation bursts before choosing walk or sprint.
+        gaitSpeed=Mathf.Lerp(gaitSpeed,Mathf.Min(distance/dt,18),1-Mathf.Exp(-10*dt));
+        float speed=gaitSpeed;
+        if(distance<.3f*dt||speed<.55f){
+            stridePhase=Mathf.MoveTowards(stridePhase,.48f,dt*2);
+            return;
+        }
+        bool running=!low&&speed>=6.2f;
+        float stride=low?1.27f:running?2.16f:Mathf.Lerp(1.45f,1.96f,Mathf.InverseLerp(3,5.25f,speed));
+        stridePhase=Mathf.Min(1.25f,stridePhase+distance/stride);
+        if(stridePhase<1f||stepDelay>0)return;
+        stridePhase-=1;
+        stepDelay=running?.24f:low?.42f:.32f;
+        var game=Match.Instance;
+        if(running)game.Dust(Pos);
+        bool local=game.IsListener(this);
+        var listener=game.SceneCamera.transform.position;
+        float range=(Pos-listener).sqrMagnitude;
+        if(!local&&range>=256)return;
+        int ground=district.ground.Footing(Pos);
         alternateStep=!alternateStep;
-        footstepSource.pitch=alternateStep?1.04f:.96f;
-        float volume=low?.28f:running?.65f:.56f;
-        footstepSource.PlayOneShot(clip,volume*(id==0?1f:.8f));
+        float pitch=ground switch{0=>.94f,2=>.89f,3=>1.05f,4=>.88f,_=>1f};
+        float volume=(low?.10f:running?.38f:.24f)*(ground switch{0=>.83f,2=>.61f,_=>1f});
+        if(!local){
+            volume*=1f/(1f+.025f*range);
+            if(Physics.Linecast(listener,Eye,Morro.Mask,QueryTriggerInteraction.Ignore))volume*=.38f;
+        }
+        if(!local&&game.Friendly(this)){volume*=.77f;pitch*=.96f;}
+        if(ground==3||ground==0||ground==4)game.SurfaceStep(Pos,ground,volume);
+        footstepSource.spatialBlend=local?0f:1f;
+        footstepSource.priority=local?64:160;
+        footstepSource.pitch=pitch*(alternateStep?.978f:1.022f)*(1+.022f*Mathf.Sin(step*3.7f+id));
+        var clip=runStep&&(running||!walkStep)?runStep:walkStep;
+        footstepSource.PlayOneShot(clip,volume);
     }
 
     const float JumpSpeed=6f, Gravity=18f, SafeFallDistance=3f, DamagePerMeter=8f;
@@ -198,34 +271,38 @@ public class Operator:MonoBehaviour {
         return fallDamage;
     }
 }
-// A shared two-metre grid, sampled once from the same colliders used for bullets.
-public class Streets {
-    const int N=83;
-    readonly bool[] free=new bool[N*N];
-    readonly int[] queue=new int[N*N],parent=new int[N*N],visit=new int[N*N];
-    int run;
-    readonly int[] dirs={1,-1,N,-N};
-    public Streets(){
-        for(int i=N;i<N*(N-1);i++)if(i%N>0&&i%N<N-1)
-            free[i]=!Physics.CheckBox(Point(i)+Vector3.up,new(.69f,.91f,.69f),Quaternion.identity,Morro.Mask);
+// Bake the generated district once, only in sessions that simulate bots.
+public sealed class Streets {
+    NavMeshData mesh;
+    NavMeshDataInstance handle;
+    readonly NavMeshPath path=new();
+    readonly Vector3[] corners=new Vector3[64];
+    public Streets(bool paulista=false){
+        Physics.SyncTransforms();
+        var area=new Bounds(new Vector3(0,7,0),new Vector3(166,paulista?32:20,paulista?218:164));
+        var sources=new List<NavMeshBuildSource>();
+        NavMeshBuilder.CollectSources(area,Morro.Mask,NavMeshCollectGeometry.PhysicsColliders,0,new List<NavMeshBuildMarkup>(),sources);
+        var settings=NavMesh.GetSettingsByIndex(0);
+        settings.agentRadius=.45f;settings.agentHeight=1.88f;settings.agentClimb=.30f;
+        settings.overrideVoxelSize=true;settings.voxelSize=.11f;
+        settings.minRegionArea=1;
+        mesh=NavMeshBuilder.BuildNavMeshData(settings,sources,area,Vector3.zero,Quaternion.identity);
+        if(mesh)handle=NavMesh.AddNavMeshData(mesh);
     }
-    Vector3 Point(int i)=>new((i%N-41)*2,0,(i/N-41)*2);
-    int Cell(Vector3 p)=>Mathf.Clamp(Mathf.RoundToInt(p.x/2)+41,1,81)+N*Mathf.Clamp(Mathf.RoundToInt(p.z/2)+41,1,81);
+    public void Dispose(){
+        if(handle.valid)handle.Remove();
+        if(mesh)Object.Destroy(mesh);
+    }
     public Vector3 Next(Vector3 from,Vector3 to){
-        var start=Cell(from);var end=Cell(to);int n=1,best=start;float min=float.MaxValue;
-        queue[0]=start;visit[start]=++run;
-        for(int h=0;h<n;h++){
-            int i=queue[h];float d=(Point(i)-to).sqrMagnitude;
-            if(d<min){min=d;best=i;}
-            if(i==end||d<3.8f)break;
-            foreach(int off in dirs){
-                int j=i+off;if(!free[j]||visit[j]==run)continue;
-                visit[j]=run;parent[j]=i;queue[n++]=j;
-            }
+        if(!handle.valid||!NavMesh.SamplePosition(from,out var start,1.8f,NavMesh.AllAreas)||
+           !NavMesh.SamplePosition(to,out var end,3,NavMesh.AllAreas)||
+           !NavMesh.CalculatePath(start.position,end.position,NavMesh.AllAreas,path))return to;
+        int count=path.GetCornersNonAlloc(corners);
+        for(int i=1;i<count;i++){
+            var d=corners[i]-from;d.y=0;
+            if(d.sqrMagnitude>.26f||i==count-1)return corners[i];
         }
-        if(best==start)return to;
-        while(parent[best]!=start)best=parent[best];
-        return Point(best);
+        return end.position;
     }
 }
 }

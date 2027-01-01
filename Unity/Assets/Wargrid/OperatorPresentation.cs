@@ -13,7 +13,7 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
     int gripShape=-1;
     bool holding;
     float rightReach,leftReach;
-    // Os três clipes Humanoid têm aproximadamente -35 graus de yaw no quadril.
+    // Os trÃªs clipes Humanoid tÃªm aproximadamente -35 graus de yaw no quadril.
     const float ClipYawCorrection=35f;
     float pitch, kick, throwTime=-1f;
     int shownSlot=-1,ikFrame=-1;
@@ -123,17 +123,17 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
             return socket;
         }
         var backRotation=Quaternion.LookRotation(-up+right*.44f,-forward);
-        primaryBackMount=Socket("Arma longa • costas",chest,chest.position+up*.085f-right*.12f-forward*.295f,backRotation);
+        primaryBackMount=Socket("Arma longa â€¢ costas",chest,chest.position+up*.085f-right*.12f-forward*.295f,backRotation);
         // Legacy bot kits have a second long gun; offset it instead of stacking both models.
-        secondaryBackMount=Socket("Arma longa extra • costas",chest,chest.position+up*.015f+right*.145f-forward*.32f,backRotation);
+        secondaryBackMount=Socket("Arma longa extra â€¢ costas",chest,chest.position+up*.015f+right*.145f-forward*.32f,backRotation);
         if(!thigh)thigh=hips?hips:owner.transform;
         var down=knee?(knee.position-thigh.position).normalized:-up;
         if(down.sqrMagnitude<.5f)down=-up;
         var holsterOrigin=thigh.position+right*.165f+down*.105f+forward*.032f;
         // The pistol grip extends along local -Y. Point that axis away from the leg.
-        pistolMount=Socket("Coldre • coxa direita",thigh,holsterOrigin,Quaternion.LookRotation(down,-right));
+        pistolMount=Socket("Coldre â€¢ coxa direita",thigh,holsterOrigin,Quaternion.LookRotation(down,-right));
         BuildHolsterArt(pistolMount);
-        var hanger=Socket("Presilha • cintura",hips?hips:thigh,thigh.position+right*.150f-up*.035f+forward*.020f,Quaternion.LookRotation(forward,up));
+        var hanger=Socket("Presilha â€¢ cintura",hips?hips:thigh,thigh.position+right*.150f-up*.035f+forward*.020f,Quaternion.LookRotation(forward,up));
         HolsterPiece(hanger,"Fita de nylon",new(0,-.006f,0),new(.032f,.131f,.014f),"303339");
         HolsterPiece(hanger,"Costura central",new(0,-.014f,.008f),new(.009f,.093f,.003f),"434950");
         HolsterPiece(hanger,"Fivela da cintura",new(0,.043f,.010f),new(.042f,.027f,.015f),"565D63");
@@ -197,17 +197,22 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         if(prop.gameObject.activeSelf!=(inHand>=0))prop.gameObject.SetActive(inHand>=0);
         for(int i=0;i<weapons.Length;i++){
             var weapon=owner.guns[i];
-            Transform destination=i==inHand?prop:StowedMount(i);
+            if(weapons[i]&&shownSpecs[i]!=weapon.Spec){
+                weapons[i].SetActive(false);Destroy(weapons[i]);weapons[i]=null;magazines[i]=null;
+            }
+            Transform destination=i==0&&!owner.primary?null:i==inHand?prop:StowedMount(i);
             if(!destination){
                 if(weapons[i]&&weapons[i].activeSelf)weapons[i].SetActive(false);
                 continue;
             }
             if(!weapons[i]){
+                shownSpecs[i]=weapon.Spec;
                 var prefab=importedWeaponPrefab?.Invoke(weapon.name);
                 importedSlots[i]=WeaponVisuals.UsesImport(weapon.name,prefab);
                 weapons[i]=WeaponVisuals.Build(palette,destination,i,weapon.Spec,prefab).gameObject;
                 if(!importedSlots[i]&&!weapon.IsMelee)
                     weapons[i].transform.localScale*=weapon.Spec?.Group==WeaponGroup.Pistols?.89f:.88f;
+                Match.Instance.WeaponLook(owner,weapons[i]);
                 magazines[i]=WeaponVisuals.ReloadMagazine(weapons[i].transform);
                 if(magazines[i])seated[i]=magazines[i].localPosition;
             }
@@ -222,22 +227,44 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
     }
 
     CrouchPose crouchPose;
+    readonly WeaponSpec[] shownSpecs=new WeaponSpec[3];
     readonly bool[] importedSlots=new bool[3];
     readonly Transform[] magazines=new Transform[3];
     readonly Vector3[] seated=new Vector3[3];
-    float reloadPose,withdraw;
+    internal Transform WeaponOrigin=>prop;
+    float reloadPose,withdraw,insert;
     void ReloadPose(){
         var gun=owner.Gun;
         float t=gun.finish>0&&!HandsOccupied&&!IsSwapping&&Match.Instance?
             Mathf.Clamp01(1f-(gun.finish-Match.Instance.MatchTime)/Mathf.Max(.01f,gun.duration)):0;
         float Curve(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
         reloadPose=Curve(0,.22f)*(1-Curve(.76f,1));
-        withdraw=Curve(.25f,.46f)*(1-Curve(.53f,.74f));
+        bool tube=gun.Spec?.Group==WeaponGroup.Shotguns&&gun.name!="MAG-7";
+        int cycles=Mathf.Clamp(Mathf.Min(gun.capacity-gun.loaded,gun.reserve),1,8);
+        var path=gun.name switch{
+            "P90"=>new Vector3(-.065f,.118f,-.115f),
+            "AK-47"=>new Vector3(-.045f,-.163f,.062f),
+            "AUG" or "FAMAS" or "SG 553"=>new Vector3(-.059f,-.169f,-.077f),
+            "M249" or "Negev"=>new Vector3(-.127f,-.156f,.024f),
+            _=>Pistol?new Vector3(-.024f,-.128f,-.032f):new Vector3(-.045f,-.183f,-.043f)
+        };
+        insert=tube?Mathf.Sin(Mathf.PI*Mathf.Repeat(t*cycles,1))*reloadPose:0;
+        if(t>0&&lastReload<.18f&&t>=.18f){
+            Match.Instance.Mechanism(owner,false);
+            if(!tube&&gun.name!="R8 Revolver")Match.Instance.Eject(owner,true);
+        }
+        if(tube&&Mathf.FloorToInt(t*cycles)>Mathf.FloorToInt(lastReload*cycles)||!tube&&lastReload<.72f&&t>=.72f)Match.Instance.Mechanism(owner,true);
+        lastReload=t;
+        withdraw=tube?0:gun.Spec?.Group switch{
+            WeaponGroup.Pistols=>Curve(.17f,.35f)*(1-Curve(.42f,.66f)),
+            WeaponGroup.MachineGuns=>Curve(.22f,.39f)*(1-Curve(.58f,.78f)),
+            _=>Curve(.25f,.46f)*(1-Curve(.53f,.74f))
+        };
         for(int i=0;i<magazines.Length;i++){
             var magazine=magazines[i];
             if(!magazine)continue;
             var pull=i==owner.slot?withdraw:0;
-            magazine.localPosition=seated[i]+new Vector3(-.045f,-.183f,-.043f)*pull;
+            magazine.localPosition=seated[i]+path*pull;
         }
     }
     bool Pistol=>owner.Gun.Spec!=null?owner.Gun.Spec.Group==WeaponGroup.Pistols:shownSlot==1;
@@ -333,10 +360,14 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         var other=leftShoulder.position;
         var axes=owner.transform;
         float angle=Mathf.Clamp(pitch,-48f,48f);
-        float recoilPose=(pulse-settle*.44f)*(1-.36f*aimWeight);
+        float recoilPose=(pulse-settle*.44f)*(1-.64f*aimWeight);
         var rotation=axes.rotation*Quaternion.Euler(angle-5f*recoilPose+7*(1-aimWeight),-10*(1-aimWeight),0);
+        float motionWeight=(1-aimWeight)*(1-reloadPose);
+        float view=Mathf.Sin(inspect*Mathf.PI/2.3f);
+        rotation*=Quaternion.Euler(motionWeight*(LandingBlend*10+stride*2.5f*Mathf.Sin(gait)+view*14)-flinch*3,
+            motionWeight*view*(-36+12*Mathf.Cos(inspect*4)),motionWeight*(stride*3*Mathf.Cos(gait)+view*32+flinch*8));
         bool compact=Pistol||owner.Gun.Spec?.Group==WeaponGroup.Smgs;
-        var pocket=shoulder-axes.right*(Pistol?.16f:.084f)-axes.up*(.128f-.089f*aimWeight);
+        var pocket=shoulder-axes.up*(.022f*aimWeight)-axes.right*(Pistol?.16f:.084f)-axes.up*(.128f-.089f*aimWeight);
         float reach=Pistol?.505f:compact?.34f:.462f;
         var grip=pocket+rotation*new Vector3(0,-.042f,reach-.022f*recoilPose);
         if(!throwing&&swapFrom>=0){SwapIK(grip,rotation);return;}
@@ -372,7 +403,7 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
             SetHand(AvatarIKGoal.LeftHand,AvatarIKHint.LeftElbow,other+Vector3.ClampMagnitude(free-other,leftReach),axes.rotation*leftRest,other-axes.right*.23f,0f);
             return;
         }
-        // A mão direita segue a linha do antebraço; o arco dos dedos fecha para dentro.
+        // A mÃ£o direita segue a linha do antebraÃ§o; o arco dos dedos fecha para dentro.
         var rightPose=Quaternion.LookRotation(new Vector3(-.34f,-.16f,.93f),new Vector3(.96f,.23f,0f));
         var leftPose=Pistol?Quaternion.LookRotation(new Vector3(.86f,.10f,.50f),new Vector3(.2f,-.58f,-.8f)):
             Quaternion.LookRotation(new Vector3(.87f,.24f,.43f),Vector3.down);
@@ -395,12 +426,53 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         }
         if(!importedSlots[owner.slot]&&!Pistol&&owner.Gun.Spec?.Group==WeaponGroup.Smgs)
             leftPalm.z=.123f;
-        if(reloadPose>0){
-            rotation*=Quaternion.Euler(-17*reloadPose,-14*reloadPose,29*reloadPose);
+        if(!importedSlots[owner.slot]&&!Pistol){
+            leftPalm=owner.Gun.Spec?.Group switch{
+                WeaponGroup.Shotguns=>new Vector3(-.043f,-.012f,owner.Gun.name=="Sawed-Off"?.18f:.229f),
+                WeaponGroup.Snipers=>new Vector3(-.039f,.01f,.25f),
+                WeaponGroup.MachineGuns=>new Vector3(-.048f,.004f,.258f),
+                _=>leftPalm
+            };
+        }
+        if(!importedSlots[owner.slot]){
+            // Distances from the grip to the support hand on each procedural fore-end.
+            leftPalm.z=owner.Gun.name switch{
+                "M4A4"=>.207f,"M4A1-S"=>.204f,"Galil AR"=>.216f,"SG 553"=>.191f,
+                "FAMAS"=>.155f,"AUG"=>.167f,"Nova"=>.242f,"MAG-7"=>.166f,
+                "XM1014"=>.221f,"SSG 08"=>.237f,"SCAR-20"=>.219f,"G3SG1"=>.232f,
+                "AWP"=>.261f,"Negev"=>.243f,"M249"=>.263f,_=>leftPalm.z
+            };
+            if(Pistol)leftPalm.z+=owner.Gun.name switch{
+                "R8 Revolver"=>.015f,"Desert Eagle"=>.011f,"Tec-9"=>.026f,
+                "P250"=>-.004f,"Five-SeveN"=>.006f,"CZ75-Auto"=>.009f,_=>0
+            };
+        }
+        if(!importedSlots[owner.slot]&&!Pistol)leftPalm.z+=owner.Gun.name switch{
+            "AK-47"=>.025f,"MAC-10"=>-.07f,"MP7"=>-.047f,"Sawed-Off"=>.012f,"MP9"=>-.052f,_=>0
+        };
+        if(owner.Healing){
+            float remaining=owner.healingUntil-Match.Instance.MatchTime;
+            float blend=Mathf.Clamp01(Mathf.Min(remaining,Operator.HealSeconds-remaining)*5);
+            rotation*=Quaternion.Euler(42*blend,0,32*blend);
+            grip-=axes.up*.19f*blend;
+            leftPalm=Vector3.Lerp(leftPalm,new Vector3(-.14f,.14f+.026f*Mathf.Sin(remaining*15),-.18f),blend);
+        }else if(reloadPose>0){
+            var tilt=owner.Gun.Spec?.Group switch{
+                WeaponGroup.Pistols=>new Vector3(-29,-17,12),
+                WeaponGroup.Shotguns=>new Vector3(-8,-7,54),
+                WeaponGroup.MachineGuns=>new Vector3(4,-22,36),
+                WeaponGroup.Snipers=>new Vector3(-12,-19,22),
+                _=>new Vector3(-17,-14,29)
+            };
+            if(owner.Gun.name=="P90")tilt=new Vector3(-12,-10,-28);
+            if(owner.Gun.name=="AK-47")tilt.x+=withdraw*13;
+            rotation*=Quaternion.Euler(tilt*reloadPose);
             grip+=axes.rotation*new Vector3(-.05f,-.056f,-.076f)*reloadPose;
             var mag=magazines[owner.slot];
             var support=mag?Vector3.Scale(mag.localPosition,mag.parent.localScale)+new Vector3(-.04f,-.018f,0):
                 new Vector3(-.036f,-.09f-.12f*withdraw,Pistol?-.055f:.07f);
+            if(owner.Gun.Spec?.Group==WeaponGroup.Shotguns&&owner.Gun.name!="MAG-7")
+                support=new Vector3(-.05f,-.04f-insert*.115f,.105f-insert*.086f);
             leftPalm=Vector3.Lerp(leftPalm,support,reloadPose);
         }
         var rightWrist=rotation*(rightPalm-rightPose*new Vector3(0,0,.050f)*scale);
@@ -419,8 +491,8 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
     void LateUpdate(){
         if(!owner)return;
         if(ikFrame!=Time.frameCount)return;
-        // O Animator resolve o alcance; aplicar a orientação aos ossos finais evita a
-        // diferença de eixos entre seus alvos humanoides e as palmas desta malha.
+        // O Animator resolve o alcance; aplicar a orientaÃ§Ã£o aos ossos finais evita a
+        // diferenÃ§a de eixos entre seus alvos humanoides e as palmas desta malha.
         if(holding){
             rightHand.rotation=heldRightRotation;
             leftHand.rotation=heldLeftRotation;
@@ -429,6 +501,14 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         if(crouchPose!=null&&rig.isInitialized){
             if(owner.Traversal!=TraversalKind.None)crouchPose.ApplyTraversal(owner);
             else prop.position+=owner.Airborne||owner.LandingTime>0f?crouchPose.ApplyAir(owner):crouchPose.Apply();
+        }
+        if(Mathf.Abs(owner.lean)>.001f&&owner.Traversal==TraversalKind.None){
+            var spine=rig.GetBoneTransform(HumanBodyBones.Spine);
+            if(spine){
+                var roll=Quaternion.AngleAxis(-owner.lean*(owner.low?21:26),owner.transform.forward);
+                spine.rotation=roll*spine.rotation;
+                prop.SetPositionAndRotation(spine.position+roll*(prop.position-spine.position),roll*prop.rotation);
+            }
         }
         if(!smoke||!smoke.gameObject.activeSelf)return;
         smoke.SetPositionAndRotation(Vector3.Lerp(rightHand.position,prop.position,.4f)+owner.transform.forward*.045f,owner.transform.rotation);
@@ -451,14 +531,14 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         }
         switch(type){
             case 1:
-                Part("Garrafa âmbar",PrimitiveType.Cylinder,new(0,-.027f,0),new(.094f,.081f,.094f),"955126");
+                Part("Garrafa Ã¢mbar",PrimitiveType.Cylinder,new(0,-.027f,0),new(.094f,.081f,.094f),"955126");
                 Part("Ombro da garrafa",PrimitiveType.Sphere,new(0,.045f,0),new(.092f,.074f,.092f),"955126");
                 Part("Gargalo",PrimitiveType.Cylinder,new(0,.090f,0),new(.045f,.038f,.045f),"A66434");
-                Part("Rótulo laranja",PrimitiveType.Cylinder,new(0,-.029f,0),new(.096f,.034f,.096f),"E8A350");
+                Part("RÃ³tulo laranja",PrimitiveType.Cylinder,new(0,-.029f,0),new(.096f,.034f,.096f),"E8A350");
                 Part("Pano",PrimitiveType.Cube,new(.014f,.133f,0),new(.044f,.069f,.043f),"D8C4A3").localEulerAngles=new(11,18,-28);
                 break;
             case 2:
-                Part("Cápsula clara",PrimitiveType.Cylinder,Vector3.zero,new(.091f,.090f,.091f),"C9D6DE");
+                Part("CÃ¡psula clara",PrimitiveType.Cylinder,Vector3.zero,new(.091f,.090f,.091f),"C9D6DE");
                 Part("Faixa ciano",PrimitiveType.Cylinder,new(0,.027f,0),new(.094f,.021f,.094f),"33BDD2");
                 Part("Base escura",PrimitiveType.Cylinder,new(0,-.084f,0),new(.104f,.014f,.104f),"344758");
                 Part("Topo escuro",PrimitiveType.Cylinder,new(0,.085f,0),new(.104f,.014f,.104f),"344758");
@@ -483,7 +563,7 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
     }
 
     public static Transform BuildSmoke(Morro map,Transform parent){
-        var root=new GameObject("Granada de fumaça").transform;root.SetParent(parent,false);
+        var root=new GameObject("Granada de fumaÃ§a").transform;root.SetParent(parent,false);
         map.Part(root,Vector3.zero,new(.103f,.066f,.103f),"59625D",PrimitiveType.Cylinder);
         map.Part(root,new(0,.041f,0),new(.112f,.014f,.112f),"2C3538",PrimitiveType.Cylinder);
         map.Part(root,new(0,-.051f,0),new(.111f,.014f,.111f),"2C3538",PrimitiveType.Cylinder);

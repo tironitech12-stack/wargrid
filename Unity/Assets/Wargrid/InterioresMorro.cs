@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Wargrid {
 static class InterioresMorro {
-    public delegate void Piece(Vector3 center,Vector3 size,string color,bool solid,int shape);
+    public delegate void Piece(Vector3 center,Vector3 size,string color,bool solid,int shape,bool thinWood);
     enum Item { Sofa, Estante, Mesa, Pia, Fogao, Geladeira, Cama, Armario, Lavanderia, Oficina, Banheiro, Bar, Vazio }
     static readonly Item[][] layouts={
         new[]{Item.Sofa,Item.Mesa,Item.Estante,Item.Pia},
@@ -40,12 +40,14 @@ static class InterioresMorro {
                 art.Add(new Vector3(x+side*a,floor+b,z+depth*c),new Vector3(diameter,h,diameter),color,2,angle);
 
             void Box(float a,float b,float c,float w,float h,float d,string color,bool solid=false,int form=0)=>
-                part(new Vector3(x+side*a,floor+b,z+depth*c),new Vector3(w,h,d),color,solid,form);
+                part(new Vector3(x+side*a,floor+b,z+depth*c),new Vector3(w,h,d),color,solid,form,solid&&color==wood&&Mathf.Min(w,h,d)<=.12f);
             void Legs(float w,float d,float h,string color){
                 for(int m=-1;m<=1;m+=2)for(int n=-1;n<=1;n+=2)Box(m*w/2,h/2,n*d/2,.08f,h,.08f,color);
             }
             switch(items[i]){
                 case Item.Sofa:
+                    Box(-.05f,.016f,0,1.74f,.022f,2.32f,layout%2==0?"88624A":"526975");
+                    for(int line=-1;line<=1;line+=2)Box(-.05f,.031f,line*1.06f,1.67f,.012f,.055f,"D8C295");
                     Box(0,.25f,0,.85f,.50f,2.04f,textile,true,1);
                     Box(.35f,.68f,0,.18f,.82f,2.07f,textile,true,1);
                     for(int m=-1;m<=1;m+=2){
@@ -56,6 +58,13 @@ static class InterioresMorro {
                     }
                     break;
                 case Item.Estante:
+                    if((layout+floorIndex)%2==0){
+                        for(int book=0;book<5;book++)Box(-.12f,.80f,book*.065f-.62f,.18f,.26f,.057f,book%2==0?"A45336":"69786B");
+                    }
+                    for(int k=-1;k<=1;k++){
+                        Box(-.204f,.31f,k*.48f,.034f,.39f,.45f,wood);
+                        Box(-.229f,.41f,k*.48f,.035f,.035f,.14f,"B49871");
+                    }
                     Box(.10f,.29f,0,.58f,.58f,1.57f,wood,true);
                     Box(.10f,.61f,0,.64f,.10f,1.66f,wood);
                     if(layout!=4){
@@ -103,6 +112,9 @@ static class InterioresMorro {
                     Round(.17f,1.10f,.16f,.055f,.052f,"30332F");
                     Box(.17f,1,-.02f,.048f,.045f,.22f,"30332F");
                     for(int knob=0;knob<4;knob++)Box(-.17f,.753f,-.21f+knob*.14f,.05f,.055f,.055f,"30332F");
+                    Round(.13f,1.049f,-.63f,.115f,.27f,"547260");
+                    Round(.13f,1.207f,-.63f,.054f,.055f,"E2B454");
+                    Round(.13f,1.04f,-.63f,.119f,.105f,"E8DEC8");
                     Box(.17f,.88f,-.64f,.43f,.07f,.44f,wood);
                     Box(.17f,.38f,-.64f,.36f,.78f,.39f,wood,true);
                     break;
@@ -116,6 +128,9 @@ static class InterioresMorro {
                     Box(-.18f,1.04f,.19f,.019f,.13f,.11f,"D39F5B");
                     break;
                 case Item.Cama:
+                    Box(-.39f,.36f,-.45f,.15f,.38f,.77f,textile,false,1);
+                    for(int fold=0;fold<3;fold++)
+                        Box(-.466f,.25f,-.33f-fold*.08f,.014f,.042f,.035f,"E1C7A5");
                     Legs(.81f,1.65f,.22f,wood);
                     Box(0,.28f,0,.97f,.18f,2.02f,wood,true);
                     Box(0,.42f,0,.94f,.19f,1.97f,"C8B99E",false,1);

@@ -20,7 +20,7 @@ static class MasonryFinish {
         const int size=256;
         var tex=new Texture2D(size,size,TextureFormat.RGBA32,true){name="Tijolo cerâmico aparente",wrapMode=TextureWrapMode.Repeat,anisoLevel=4};
         var pixels=new Color32[size*size];
-        var mortar=new Color(.62f,.57f,.49f);
+        var mortar=new Color(.57f,.49f,.42f);
         for(int y=0;y<size;y++)for(int x=0;x<size;x++){
             const int brickW=64,brickH=32;
             int row=y/brickH,sx=(x+(row%2)*brickW/2)%size,col=sx/brickW;
@@ -28,10 +28,11 @@ static class MasonryFinish {
             float edge=Mathf.Min(Mathf.Min(bx,brickW-1-bx)*.68f,Mathf.Min(by,brickH-1-by));
             float grain=Mathf.PerlinNoise(x*.14f+3,y*.14f+5),pit=Mathf.PerlinNoise(x*.37f+5,y*.37f+9);
             float stains=Mathf.PerlinNoise(x*.027f+29,y*.052f+11);
-            var fired=Color.Lerp(new Color(.52f,.25f,.16f),new Color(.90f,.55f,.35f),Mathf.Repeat(col*.69f+row*.29f+row*col*.17f,1));
+            var fired=Color.Lerp(new Color(.56f,.29f,.19f),new Color(.84f,.51f,.34f),Mathf.Repeat(col*.69f+row*.29f+row*col*.17f,1));
             float grooves=Mathf.Abs(Mathf.Sin((by+grain*.65f)*1.55f));
             fired*=.76f+grain*.25f+stains*.14f-pit*.14f+grooves*.085f;
             if(pit>.69f&&grain>.54f)fired*=.79f;
+            if(stains<.32f)fired=Color.Lerp(fired,new Color(.44f,.34f,.28f),(.32f-stains)*1.6f);
             float face=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.95f,2.6f,edge+(grain-.5f)*2.9f+(pit-.5f)*1.6f));
             var color=Color.Lerp(mortar*(.79f+grain*.26f),fired,face);
             if(face>.6f&&by<4)color*=.88f;

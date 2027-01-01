@@ -11,17 +11,53 @@ internal sealed partial class AltoDaBolaCover {
     GameObject polePrefab,litterPrefab;
     Mesh wreckHull,wreckRoof,bagShape;
 
-    void StreetArt(){
+    void PaulistaStreet(){
+        foreach(int k in new[]{-1,1}){
+            foreach(int s in new[]{-1,1}){
+                Place(Kind.Van,k*40.5f,s*14,k*s*7);
+                Place(Kind.Wreck,k*60,s*23,k*s*73);
+                Place(Kind.Shop,k*29,s*23.5f,s>0?0:180);
+                Place(Kind.Shop,k*67,s*4,s>0?180:0);
+                Place(Kind.Bike,k*3.4f,s*32,k*s*25);
+                Place(Kind.Bike,k*22,s*17,k*s*12);
+                Place(Kind.Bike,k*22,s*13,k*s*21);
+                Place(Kind.Bike,k*22,s*9,k*s*38);
+                Place(k*s>0?Kind.Pickup:Kind.Compact,k*59,s*72,k*s*9,8);
+                Place(Kind.Compact,k*78,s*65,k*s*12,8);
+                Place(Kind.Bike,k*68,s*27,k*s*8);
+                Place(Kind.Trash,k*46,s*23,k*s*14);
+                Place(Kind.Pipe,k*76,s*24,85);
+                Place(Kind.Rail,k*50,s*4,15);
+                Place(Kind.Debris,k*34,s*30,32);
+                Place(Kind.StreetProp,k*66,s*30,62);
+                Place(Kind.Van,k*39,s*70,k*s*5,8);
+                Place(Kind.Bike,k*4,s*60,k*s*12,8);
+                Place(Kind.Shop,k*26,s*80,s>0?0:180,8);
+                Place(Kind.Trash,k*56,s*74,29,8);
+                foreach(float x in new[]{3.9f,22.6f,42.4f,55.7f,75.3f}){
+                    Pole(k*x,s*33,true);
+                    Pole(k*x,s*59,true,8);
+                    Pole(k*x,s*79,false,8);
+                    if(x>4)Pole(k*x,s*6,false);
+                }
+            }
+        }
+    }
+    void StreetArt(bool paulista){
         polePrefab=Resources.Load<GameObject>("StreetArt/Poste");
         litterPrefab=Resources.Load<GameObject>("StreetArt/Lixo");
         wreckHull=Profile("Hatch — painéis vincados",new[]{new Vector3(.44f,0,.44f),new Vector3(.5f,.27f,.49f),new Vector3(.495f,.72f,.5f),new Vector3(.45f,1,.46f)});
         wreckRoof=Profile("Hatch — teto amassado",new[]{new Vector3(.47f,0,.46f),new Vector3(.50f,.27f,.49f),new Vector3(.44f,1,.44f)});
         bagShape=Profile("Sacaria irregular",new[]{new Vector3(.27f,0,.29f),new Vector3(.48f,.31f,.48f),new Vector3(.40f,.65f,.48f),new Vector3(.17f,1,.25f)});
 
+        if(paulista)PaulistaStreet();
+        else
         // Side lanes take most of the clutter; keep the pitch, spawns and objective centers clear.
         foreach(int side in new[]{-1,1}){
             foreach(int end in new[]{-1,1}){
-                Bike(StreetSpot("Moto estacionada",new Vector3(side*81.03f,-.02f,end*34),end*180),side==end);
+                Place(Kind.Bike,side*17.1f,end*35.5f,side*end*57);
+                Place(Kind.Bike,side*40.55f,end*6.3f,side*end*13);
+                Place(Kind.Bike,side*59f,end*38.7f,-side*end*22);
                 Place(Kind.Wreck,side*61.4f,end*25.6f,side*end*16+90);
                 Place(Kind.Wreck,side*43.5f,end*69.1f,side*end*8);
                 Place(Kind.Shop,side*31.3f,end*21.2f,end>0?180:0);
@@ -32,21 +68,26 @@ internal sealed partial class AltoDaBolaCover {
                 Place(Kind.Trash,side*24.8f,end*49.5f,side*end*19);
                 Place(Kind.Trash,side*54.7f,end*69.9f,side*end*44);
             }
-            foreach(int z in new[]{-62,-41,-20,20,41,62}) Pole(side*56,z,true);
-            foreach(int z in new[]{-72,-67,-55,-47,-36,-23,-13,-3,7,15,25,36,46,60,70}) Pole(side*(z%3==0?39.15f:38.15f),z,false);
-            foreach(int z in new[]{-65,-55,-36,-26,-17,-8,8,17,27,38,52,67}) Pole(side*(z%2==0?22.4f:21.3f),z,false);
-            foreach(int z in new[]{-69,-49,-29,-9,9,29,49,69}) Pole(side*76.1f,z,false);
+            foreach(int position in new[]{-1,1}){
+                bool garage=position==side;
+                var kiosk=StreetSpot(garage?"Oficina do Morro":"Bar da Laje",new Vector3(side*80.25f,1.81f,position*3.63f),-side*90);
+                Shop(kiosk,garage?5:0);
+            }
+            foreach(int z in new[]{-62,-41,-20,20,41,62}) Pole(side*55.32f,z,true);
+            foreach(int z in new[]{-72,-67,-55,-47,-36,-23,-13,-3,7,15,25,36,46,60,70}) Pole(side*(z%3==0?42.08f:34.94f),z,false);
+            foreach(int z in new[]{-65,-55,-36,-26,-17,-8,8,17,27,38,52,67}) Pole(side*20.24f,z,false);
+            foreach(int z in new[]{-69,-49,-29,-9,9,29,49,69}) Pole(side*78.54f,z,false);
             foreach(int end in new[]{-1,1}){
                 Place(Kind.Shop,side*23.8f,end*31.7f,end>0?180:0);
-                Place(Kind.Shop,side*37.9f,end*7.8f,side>0?90:-90);
+                Place(Kind.Shop,side*34.1f,end*7.8f,side>0?90:-90);
                 Place(Kind.Shop,side*55.4f,end*6.7f,side>0?90:-90);
                 Place(Kind.Shop,side*65.9f,end*46.8f,end>0?180:0);
                 Place(Kind.Shop,side*75.4f,end*18.8f,side>0?-90:90);
                 Place(Kind.StreetProp,side*23.3f,end*33.9f,side*23f);
-                Place(Kind.StreetProp,side*36.5f,end*7.2f,side*91f);
+                Place(Kind.StreetProp,side*35.25f,end*7.2f,side*91f);
                 Place(Kind.StreetProp,side*52.8f,end*23.2f,side*12f);
                 Place(Kind.StreetProp,side*75.5f,end*23.6f,side*41f);
-                Place(Kind.StreetProp,side*57.1f,end*49.6f,side*113f);
+                Place(Kind.StreetProp,side*55.58f,end*49.6f,side*113f);
             }
         }
         var rng=new System.Random(32381);
@@ -102,11 +143,12 @@ internal sealed partial class AltoDaBolaCover {
         }
     }
 
-    void Pole(float x,float z,bool old){
-        var p=new Vector3(x,0,z);
+    void Pole(float x,float z,bool old,float elevation=0){
+        var p=new Vector3(x,elevation,z);
         int seed=Mathf.RoundToInt(x*29+z*101);
         float h=old?8.3f:7.45f+Mathf.Abs(seed%9)*.16f;
-        if(!old&&Physics.CheckBox(transform.TransformPoint(p+Vector3.up*(h*.5f+.04f)),new(.36f,h*.5f,.36f),transform.rotation,Morro.Mask,QueryTriggerInteraction.Ignore))return;
+        if(doorApproaches!=null)foreach(var approach in doorApproaches)if(approach.Contains(p+Vector3.up))return;
+        if(Physics.CheckBox(transform.TransformPoint(p+Vector3.up*(h*.5f+.04f)),new(.36f,h*.5f,.36f),transform.rotation,Morro.Mask,QueryTriggerInteraction.Ignore))return;
         var t=StreetSpot("Poste de concreto",p,0);
         var shaft=new GameObject(PoleSurfaceName){layer=Morro.Wall};shaft.transform.SetParent(t,false);
         var collider=shaft.AddComponent<CapsuleCollider>();collider.center=Vector3.up*h*.5f;collider.height=h;collider.radius=.15f;
@@ -208,31 +250,68 @@ internal sealed partial class AltoDaBolaCover {
         }
     }
 
-    void Bike(Transform t,bool red){
-        var paint=red?Finish.Red:Finish.Blue;
+    void Bike(Transform t,bool cg){
+        Finish paint=cg?Finish.Red:Finish.Blue;
+        Box(t,new(0,.66f,-.89f),new(.19f,.14f,.015f),Finish.Cream,12);
+        Box(t,new(0,.71f,-.902f),new(.19f,.035f,.012f),Finish.Blue,12);
+        for(int n=-2;n<=2;n++)Box(t,new(.03f*n,.655f,-.906f),new(.013f,.043f,.008f),Finish.Charcoal,12);
+        float tankWidth=cg?.35f:.475f;
         for(int s=-1;s<=1;s+=2){
-            var hub=new Vector3(0,.31f,s*.68f);
-            Part(t,ring,hub,new(.62f,.62f,.14f),Finish.Rubber,0,90);
-            Part(t,cylinder,hub,new(.18f,.18f,.16f),Finish.Steel,0,90);
-            for(int i=0;i<6;i++)Box(t,hub,new(.02f,.53f,.02f),Finish.Zinc,i*30);
-            Box(t,new(.105f*s,.63f,.58f),new(.04f,.77f,.045f),Finish.Zinc,-17);
-            Box(t,new(.11f*s,.39f,-.38f),new(.045f,.055f,.71f),Finish.Charcoal,12);
-            Box(t,new(.24f*s,1.16f,.45f),new(.02f,.22f,.02f),Finish.Steel,0,0,-s*23);
-            Box(t,new(.29f*s,1.26f,.45f),new(.15f,.08f,.045f),Finish.Charcoal);
+            var hub=new Vector3(0,.31f,s*.685f);
+            float tire=cg?.095f:s<0?.184f:.124f;
+            Part(t,ring,hub,new(.63f,.63f,tire),Finish.Rubber,0,90);
+            Part(t,ring,hub,new(.485f,.485f,tire*.77f),cg?Finish.Zinc:Finish.Charcoal,0,90);
+            Part(t,cylinder,hub,new(.12f,.12f,tire+.04f),Finish.Steel,0,90);
+            int spokes=cg?12:5;
+            for(int i=0;i<spokes;i++){
+                float a=360f*i/spokes;
+                var delta=Quaternion.Euler(a,0,0)*Vector3.up*.131f;
+                Box(t,hub+delta,new(.039f,.196f,cg?.011f:.042f),cg?Finish.Zinc:Finish.Steel,a+10);
+            }
+            Part(t,ring,hub+Vector3.right*.065f,new(.25f,.25f,.014f),Finish.Zinc,0,90);
+            Box(t,new(.10f*s,.642f,.565f),new(.043f,.758f,.045f),cg?Finish.Zinc:Finish.Amber,-19);
+            Box(t,new(.104f*s,.37f,-.38f),new(.044f,.07f,.71f),Finish.Charcoal,11);
+            Box(t,new(.116f*s,.54f,-.53f),new(.04f,.41f,.05f),Finish.Zinc,19);
+            Box(t,new(.232f*s,1.105f,.45f),new(.02f,.22f,.02f),Finish.Steel,0,0,-s*27);
+            Box(t,new(.30f*s,1.21f,.45f),new(.155f,.083f,.052f),Finish.Charcoal);
+            Box(t,new(.30f*s,1.21f,.419f),new(.125f,.061f,.01f),Finish.Glass);
+            Box(t,new(.32f*s,1.026f,.44f),new(.145f,.045f,.049f),Finish.Rubber);
+            Box(t,new(.171f*s,.914f,.542f),new(.066f,.048f,.055f),Finish.Amber);
+            Box(t,new(.151f*s,.61f,-.22f),new(.056f,.10f,.59f),Finish.Charcoal,24);
+            // Tank graphics and seat seams sit just above the side panels.
+            for(int stripe=0;stripe<3;stripe++)
+                Box(t,new((tankWidth*.5f+.003f)*s,.79f+stripe*.022f,.135f-stripe*.017f),
+                    new(.008f,.014f,.156f-stripe*.028f),cg?Finish.Cream:Finish.Zinc,-15);
+            Box(t,new(.18f*s,.706f,-.44f),new(.012f,.025f,.29f),paint,9);
+            Box(t,new(.142f*s,.582f,.435f),new(.014f,.074f,.036f),Finish.Amber,-19);
+            for(int j=0;j<7;j++)Box(t,new(.12f*s,.438f+j*.029f,-.566f+j*.01f),new(.069f,.012f,.064f),Finish.Steel,19);
+            Box(t,new(.192f*s,.31f,-.19f),new(.136f,.038f,.069f),Finish.Rubber);
         }
-        Box(t,new(0,.59f,-.39f),new(.12f,.085f,.86f),Finish.Charcoal,-29);
-        Box(t,new(0,.59f,.29f),new(.15f,.09f,.65f),paint,-49);
-        Box(t,new(0,.93f,.49f),new(.15f,.19f,.15f),Finish.Steel);
-        Box(t,new(0,.69f,.67f),new(.18f,.06f,.44f),paint,5);
-        Box(t,new(0,.685f,-.8f),new(.24f,.105f,.045f),Finish.Red);
-        for(int fin=0;fin<4;fin++)Box(t,new(0,.45f+fin*.05f,.03f),new(.38f,.02f,.32f),Finish.Charcoal);
-        Box(t,new(0,.5f,-.02f),new(.35f,.33f,.46f),Finish.Steel);
-        Box(t,new(0,.79f,.18f),new(.38f,.27f,.52f),paint,-12);
-        Box(t,new(0,.81f,-.4f),new(.36f,.13f,.76f),Finish.Rubber,6);
-        Box(t,new(0,.73f,-.57f),new(.33f,.12f,.48f),paint,8);
-        Box(t,new(0,1.04f,.44f),new(.71f,.045f,.055f),Finish.Charcoal);
-        Part(t,cylinder,new(0,.96f,.58f),new(.19f,.19f,.16f),Finish.Cream);
-        Part(t,cylinder,new(.21f,.35f,-.52f),new(.11f,.11f,.7f),Finish.Zinc,10);
+        Part(t,cylinder,new(0,cg?.926f:.98f,.17f),new(.099f,.099f,.012f),Finish.Steel,82);
+        Box(t,new(0,.60f,.29f),new(.14f,.084f,.64f),Finish.Charcoal,-49);
+        Box(t,new(0,.683f,.67f),new(.17f,.048f,.39f),paint,5);
+        Box(t,new(0,.70f,-.811f),new(.19f,.16f,.032f),Finish.Cream,-17);
+        Box(t,new(0,.802f,-.80f),new(.225f,.076f,.052f),Finish.Red);
+        Box(t,new(0,.463f,.028f),new(cg?.25f:.43f,.326f,.395f),Finish.Charcoal);
+        for(int fin=0;fin<5;fin++)Box(t,new(0,.46f+fin*.037f,.066f),new(cg?.284f:.453f,.013f,.275f),Finish.Steel);
+        for(int i=0;i<(cg?1:4);i++){
+            float x=cg?0:(i-1.5f)*.074f;
+            Part(t,cylinder,new(x,.403f,.254f),new(.05f,.05f,.375f),Finish.Zinc,74);
+            Part(t,cylinder,new(x,.239f,.031f),new(.05f,.05f,.52f),Finish.Steel);
+        }
+        Part(t,cylinder,new(0,.388f,-.063f),new(.23f,.23f,cg?.32f:.485f),Finish.Steel,0,90);
+        Part(t,vanHull,new(0,.673f,.146f),new(tankWidth,cg?.214f:.269f,.51f),paint,-8);
+        Part(t,vanCab,new(0,.865f,.15f),new(tankWidth*.93f,cg?.047f:.102f,.428f),paint,-8);
+        Part(t,vanCab,new(0,.737f,-.397f),new(.335f,.099f,.749f),Finish.Rubber,6);
+        Part(t,vanHull,new(0,.656f,-.536f),new(.30f,.103f,.512f),paint,10);
+        Box(t,new(0,1.023f,.441f),new(.66f,.039f,.049f),Finish.Charcoal);
+        Part(t,cylinder,new(0,.943f,.551f),new(.242f,.223f,.15f),Finish.Charcoal);
+        Part(t,cylinder,new(0,.943f,.634f),new(.196f,.18f,.023f),Finish.Light);
+        Box(t,new(-.216f,.164f,-.138f),new(.03f,.372f,.041f),Finish.Steel,0,0,-24);
+        var exhaust=new Vector3(.222f,cg?.35f:.57f,-.53f);
+        Part(t,cylinder,exhaust,new(.122f,.122f,.67f),cg?Finish.Zinc:Finish.Charcoal,14);
+        Part(t,cylinder,exhaust+new Vector3(0,.081f,-.334f),new(.082f,.082f,.05f),Finish.Steel,14);
+        HitBox(t,new(0,.48f,0),new(.42f,.80f,1.72f));
     }
     void Wreck(Transform t,int seed){
         bool pale=(seed&1)==0;
@@ -295,8 +374,14 @@ internal sealed partial class AltoDaBolaCover {
     }
 
     void Shop(Transform t,int seed){
-        int style=Mathf.Abs(seed)%5;
+        bool garage=seed==5;
+        int style=garage?4:Mathf.Abs(seed)%5;
         string[] names={"BOTECO DA ESQUINA","MERCEARIA DO ALTO","HORTIFRÚTI DA VILA","LANCHES DA PRAÇA","ARMAZÉM SÃO JORGE"};
+        if(seed!=0){
+            if(style==1&&t.position.x<0)names[1]="PADARIA DA VILA";
+            if(style==2&&t.position.z<0)names[2]="FARMÁCIA DO ALTO";
+            if(style==4&&t.position.x>0)names[4]="BARBEARIA";
+        }
         var wall=style switch{0=>Finish.Brick,1=>Finish.Green,2=>Finish.Amber,3=>Finish.Blue,_=>Finish.Cream};
         var roof=style switch{0=>Finish.Blue,1=>Finish.Red,2=>Finish.Green,3=>Finish.Amber,_=>Finish.Zinc};
         bool closed=style==4;
@@ -363,7 +448,14 @@ internal sealed partial class AltoDaBolaCover {
         var sign=new GameObject("Letreiro da fachada").transform;sign.SetParent(t,false);
         sign.SetLocalPositionAndRotation(new Vector3(0,2.233f,.79f),Quaternion.Euler(0,180,0));
         var text=sign.gameObject.AddComponent<TextMesh>();text.anchor=TextAnchor.MiddleCenter;text.alignment=TextAlignment.Center;
-        text.fontSize=64;text.characterSize=.048f;text.text=names[style];
+        text.fontSize=64;text.characterSize=.048f;text.text=garage?"BORRACHARIA  24H":names[style];
+        if(garage){
+            for(int i=0;i<4;i++)
+                Part(t,ring,new(-1.15f,.37f+.17f*i,.93f),new(.64f,.64f,.165f),Finish.Rubber,90);
+            Part(t,ring,new(.96f,.58f,.79f),new(.69f,.69f,.17f),Finish.Rubber);
+            Part(t,ring,new(.96f,.58f,.89f),new(.50f,.50f,.04f),Finish.Zinc);
+            HitBox(t,new(-1.15f,.51f,.93f),new(.63f,1.02f,.63f));
+        }
         text.color=style is 0 or 3?new Color(.95f,.83f,.56f):new Color(.18f,.31f,.26f);
     }
 }

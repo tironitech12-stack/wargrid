@@ -26,7 +26,16 @@ public readonly int capacity, damage;
     }));
     internal int DamageAt(HitRegion region,float distance){
         int raw=DamageFor(region);
-        if(Spec==null||Spec.Pellets<=1)return raw;
+        if(Spec==null||IsMelee)return raw;
+        if(Spec.Pellets<=1){
+            float start=Spec.Group==WeaponGroup.Snipers?65:Spec.Group==WeaponGroup.Rifles?26:12;
+            float loss=Spec.Group switch{
+                WeaponGroup.Pistols=>.37f, WeaponGroup.Smgs=>.43f, WeaponGroup.Snipers=>.08f,
+                WeaponGroup.MachineGuns=>.22f,_=>.19f
+            };
+            float range=Mathf.Min(1,Mathf.Max(0,(distance-start)/38));
+            return Mathf.Max(1,Mathf.RoundToInt(raw*(1-loss*range)));
+        }
         float t=Mathf.Min(1,Mathf.Max(0,(distance-5)/25));
         float factor=1f-.88f*t*t*(3-2*t);
         return Mathf.Max(1,Mathf.RoundToInt(raw*factor));
@@ -60,7 +69,7 @@ if(IsMelee || finish>0 || loaded==capacity || reserve<=0)return false;
 public sealed class RoundRules {
     public const int Target=10;
     public readonly int[] score={0,0};
-    public int number=1,winner=-1;
+    public int number=1,winner=-1,goal=Target;
     public float remaining=120,countdown=3,intermission;
     public bool ended;
     public bool Frozen=>countdown>0||intermission>0||ended;
@@ -69,7 +78,7 @@ public sealed class RoundRules {
         remaining=Mathf.Max(0,remaining-dt);
         if(remaining>0&&blue>0&&red>0)return;
         winner=blue==red?-1:blue>red?0:1;
-        if(winner>=0&&++score[winner]>=Target)ended=true;
+        if(winner>=0&&++score[winner]>=goal)ended=true;
         else intermission=2.2f;
     }
     public void Next(){

@@ -51,6 +51,11 @@ public static class WargridBuild {
     }
     static void CheckShot(Magazine g,float t){if(!g.Fire(t))throw new Exception("shot");}
     public static void Windows()=>Build(BuildTarget.StandaloneWindows64,"Windows/Wargrid.exe");
+    public static void Linux(){
+        if(!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone,BuildTarget.StandaloneLinux64))
+            throw new InvalidOperationException("Instale Linux Build Support (Mono) no Unity Editor.");
+        Build(BuildTarget.StandaloneLinux64,"Linux/Wargrid.x86_64");
+    }
     public static void Web(){
         var previous=PlayerSettings.WebGL.compressionFormat;
         var args=PlayerSettings.WebGL.emscriptenArgs;

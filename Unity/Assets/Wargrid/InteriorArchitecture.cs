@@ -10,6 +10,22 @@ public sealed partial class Morro {
             Block(p+new Vector3(x,y+h,z),new(width,height,depth),color,solid,0,building);
         void Detail(float x,float h,float z,float width,float height,float depth,string color,int shape=0,float angle=0)=>
             details.Add(new Vector3(x,y+h,z),new Vector3(width,height,depth),color,shape,angle);
+        if(root.name=="Paraisópolis"){
+            // Fabric, ceiling fans and wall-mounted televisions stay outside the circulation strips.
+            float screenWall=-front*(end-.065f);
+            if(plan%2==0){
+                Detail(.95f,2.1f,screenWall,1.55f,.96f,.105f,"24282E");
+                Detail(.95f,2.1f,screenWall+front*.065f,1.42f,.82f,.028f,"506F83");
+            }
+            for(int n=-1;n<=1;n+=2){
+                float bay=n*(w-.48f)*.31f;
+                for(int fold=0;fold<5;fold++)
+                    Detail(bay+n*(.45f+fold*.09f),1.74f,front*(end-.1f-fold%2*.04f),.105f,1.8f,.045f,fold%2==0?paint:"E5D4B4");
+            }
+            Detail(0,3.21f,1.4f,.11f,.4f,.11f,"514B40");
+            Detail(0,3.01f,1.4f,1.85f,.046f,.15f,"8B6953");
+            Detail(0,3.01f,1.4f,.15f,.046f,1.85f,"8B6953");
+        }
         // Keep both side landings clear and leave a straight central route even in the narrowest houses.
         float opening=plan%3==0?1.64f:1.17f;
         bool divide=d>=11;

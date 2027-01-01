@@ -1,0 +1,18 @@
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends nginx libglu1-mesa libx11-6 libxcursor1 libxrandr2 libxi6 libxinerama1 libasound2 libpulse0 libnss3 libgtk-3-0 tini \
+    && rm -rf /var/lib/apt/lists/* && unlink /etc/nginx/sites-enabled/default
+WORKDIR /opt/wargrid
+COPY package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY server.js accounts.js load.test.js ./
+COPY wargrid.conf /etc/nginx/conf.d/wargrid.conf
+ADD web.tar.gz /usr/share/nginx/html/
+RUN cd /usr/share/nginx/html && test -s index.html && test -s Build/*.wasm && test -s Build/*.data \
+    && chmod -R a+rX . && for file in Build/*.wasm Build/*.data Build/*.js; do gzip -c "$file" > "$file.gz" || exit 1; done && nginx -t
+COPY Linux/ /opt/wargrid/Linux/
+ENV WARGRID_SERVER=/opt/wargrid/Linux/Wargrid.x86_64 WARGRID_MAX_MATCHES=2 WARGRID_DB=/data/players.sqlite
+RUN chmod +x "$WARGRID_SERVER" && test -s Linux/UnityPlayer.so && test -d Linux/Wargrid_Data \
+    && runuser -u node -- env WARGRID_DB=:memory: node --test load.test.js
+EXPOSE 8080
+ENTRYPOINT ["/usr/bin/tini","-g","--"]
+CMD ["/bin/bash","-c","mkdir -p /data && chown node:node /data || exit 1; runuser -u node -- node server.js & relay=$!; nginx -g 'daemon off;' & web=$!; trap 'kill $relay $web' TERM INT; wait -n; kill $relay $web 2>/dev/null; wait"]

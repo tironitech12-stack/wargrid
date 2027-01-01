@@ -10,7 +10,13 @@ internal sealed class WeaponSpec {
     public bool IsMelee=>Group==WeaponGroup.Melee;
     public bool Automatic=>Group==WeaponGroup.Rifles||Group==WeaponGroup.Smgs||Group==WeaponGroup.MachineGuns||Name=="CZ75-Auto";
     public string TriggerLabel=>IsMelee?"CORPO A CORPO":Automatic?"AUTOMÁTICO":Pellets>1?"TIRO COM MÚLTIPLOS PROJÉTEIS":"SEMI-AUTOMÁTICO";
-    public float Kick=>Group switch {
+    public float Kick=>GroupKick*(Name switch{
+        "AK-47"=>1.14f,"M4A1-S"=>.81f,"M4A4"=>.91f,"FAMAS"=>.87f,
+        "Nova"=>1.14f,"Sawed-Off"=>1.26f,"XM1014"=>.86f,"MP5-SD"=>.8f,
+        "MP9"=>.89f,"P90"=>.91f,"AWP"=>1.14f,"M249"=>1.09f,
+        _=>1f
+    });
+    float GroupKick=>Group switch {
         WeaponGroup.Melee=>0f,
         WeaponGroup.Snipers=>1.25f+Damage*.008f,
         WeaponGroup.Shotguns=>1.15f+Damage*.022f,
@@ -27,7 +33,7 @@ internal sealed class WeaponSpec {
 
 internal static class WeaponCatalog {
     const WeaponGroup P=WeaponGroup.Pistols,R=WeaponGroup.Rifles,S=WeaponGroup.Smgs,N=WeaponGroup.Snipers,H=WeaponGroup.Shotguns,M=WeaponGroup.MachineGuns;
-    public static readonly string[] Labels={"PISTOLAS","RIFLES","SUBMETRALHADORAS","PRECISÃO","ESCOPETAS","METRALHADORAS"};
+    public static readonly string[] Labels={"PISTOLAS","RIFLES","SMGs","PRECISÃO","ESCOPETAS","METRALHADORAS"};
     public static readonly WeaponSpec[][] Groups={
         new WeaponSpec[]{
             new("Glock-18",P,20,100,24,.16f,1.55f,.016f), new("USP-S",P,12,36,31,.20f,1.60f,.010f),

@@ -17,3 +17,6 @@ export_credentials.cfg
 *.sln
 *.slnx
 .vs/
+
+/deploy/online/data/
+/data/players.sqlite*

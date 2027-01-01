@@ -8,8 +8,8 @@ using UnityEngine;
 
 namespace Wargrid {
 public partial class Match {
-    const ushort LanPort=47777,BeaconPort=47778,Protocol=108;
-    const string Beacon="WARGRID-LAN-108";
+    const ushort LanPort=47777,BeaconPort=47778,Protocol=114;
+    const string Beacon="WARGRID-LAN-114";
     enum LanRole { None,Host,Guest }
     LanRole lanRole;
     bool LanHost=>lanRole==LanRole.Host;
@@ -67,9 +67,12 @@ public partial class Match {
             Text(new(98,y+126,200,42),"BOTS NO TOTAL",16,cyan,true);
             if(Button(new(298,y+120,58,48),"−",false,25))lanBots=Math.Max(0,lanBots-2);
             Text(new(360,y+120,94,48),lanBots.ToString(),24,Color.white);
-            if(Button(new(460,y+120,58,48),"+",false,25))lanBots=Math.Min(30,lanBots+2);
+            if(Button(new(460,y+120,58,48),"+",false,25))lanBots=Math.Min(networkMode==Format.Duel?2:30,lanBots+2);
             for(int i=0;i<3;i++)if(Button(new(98+i*167,y+195,158,48),Difficulty[i],lanLevel==i,16))lanLevel=i;
-            Text(new(98,y+262,495,46),"O jogo começa quando o convidado entrar.",16,Color.white,true);
+            if(Button(new(98,y+262,495,46),"MODO   /   "+formats[(int)networkMode]+"   »",false,17)){
+                networkMode=(Format)(((int)networkMode+1)%formats.Length);
+                if(networkMode==Format.Duel)lanBots=Math.Min(2,lanBots);
+            }
             if(Button(new(98,y+330,495,60),"CRIAR SALA LAN",true,22)){OpenLan(true);return;}
             Text(new(675,y+68,480,35),"IP DO ANFITRIÃO",16,Color.white,true);
             var style=new GUIStyle(GUI.skin.textField){fontSize=22,alignment=TextAnchor.MiddleLeft};
@@ -174,8 +177,9 @@ public partial class Match {
         }
         if(beginPending||LanHost&&playing&&rules.ended&&wantsReplay&&peerWantsReplay){
             beginPending=false;
+            if(networkMode==Format.Duel)lanBots=Math.Min(2,lanBots);
             StartLanRound(lanBots,lanLevel);
-            var msg=Packet(1);msg.Write((byte)lanBots);msg.Write((byte)lanLevel);SendLan();
+            var msg=Packet(1);msg.Write((byte)lanBots);msg.Write((byte)lanLevel);msg.Write((byte)networkMode);SendLan();
         }
         if(discovery==null)return;
         try{

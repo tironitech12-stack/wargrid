@@ -37,3 +37,12 @@ $r.countdown=0
 $r.Step(120,1,2)
 if($r.score[1] -ne 1){throw 'timeout'}
 Write-Output 'PASS rounds'
+$r=[Wargrid.RoundRules]::new()
+$r.goal=5
+foreach($i in 1..5){
+    $r.countdown=0
+    $r.Step(1,0,1)
+    if($r.ended -ne ($i -eq 5)){throw 'custom goal'}
+    $r.Next()
+}
+Write-Output 'PASS first to five'
