@@ -53,13 +53,19 @@ static class InterioresMorro {
                     for(int m=-1;m<=1;m+=2){
                         Box(0,.53f,m*.43f,.68f,.13f,.81f,textile,false,1);
                         Box(-.02f,.65f,m*.92f,.76f,.28f,.19f,textile,false,1);
-                        Box(.22f,.79f,m*.51f,.16f,.34f,.39f,m>0?"CC9D5C":"C9B6A0",false,1);
+                        Box(.146f,.774f,m*.56f,.20f,.36f,.41f,m>0?"CC9D5C":"C9B6A0",false,1);
                         Box(.01f,.07f,m*.83f,.76f,.14f,.11f,wood);
                     }
+                    // A folded throw over one arm, with the fringe hanging outside the seat.
+                    Box(-.09f,.805f,.92f,.46f,.034f,.24f,"E1C7A5");
+                    Box(-.09f,.58f,1.046f,.46f,.46f,.024f,"E1C7A5");
+                    for(int stripe=0;stripe<2;stripe++)
+                        Box(-.09f,.414f+stripe*.055f,1.061f,.46f,.023f,.009f,"985743");
+                    Box(-.428f,.16f,0,.018f,.085f,1.94f,wood);
                     break;
                 case Item.Estante:
-                    if((layout+floorIndex)%2==0){
-                        for(int book=0;book<5;book++)Box(-.12f,.80f,book*.065f-.62f,.18f,.26f,.057f,book%2==0?"A45336":"69786B");
+                    if(layout!=4){
+                        for(int book=0;book<5;book++)Box(-.12f,.80f,book*.058f-.746f,.18f,.26f,.052f,book%2==0?"A45336":"69786B");
                     }
                     for(int k=-1;k<=1;k++){
                         Box(-.204f,.31f,k*.48f,.034f,.39f,.45f,wood);
@@ -70,6 +76,14 @@ static class InterioresMorro {
                     if(layout!=4){
                         Box(.15f,.94f,0,.39f,.54f,.89f,"26272A",true);
                         Box(-.05f,.95f,0,.024f,.42f,.75f,"3B5158");
+                        // Sunset skyline on the screen, inset from the bezel.
+                        Box(-.065f,.84f,0,.009f,.17f,.71f,"506F83");
+                        for(int block=0;block<6;block++){
+                            float h=.06f+.033f*((block*5+floorIndex+shuffle)%5);
+                            Box(-.072f,.754f+h/2,block*.112f-.28f,.008f,h,.105f,"24282E");
+                        }
+                        Box(-.069f,1.066f,.21f,.012f,.085f,.088f,"ECA974");
+                        Box(-.078f,.706f,.34f,.02f,.018f,.024f,"B24B3A");
                         Box(.14f,.685f,0,.43f,.07f,.34f,"242424");
                     }else{
                         for(int j=0;j<4;j++)Box(.09f,.78f,(j-1.5f)*.18f,.24f,.24f+j*.03f,.14f,Fabrics[(layout+j)%Fabrics.Length]);
@@ -84,9 +98,13 @@ static class InterioresMorro {
                     Round(-.07f,.91f,.07f,.24f,.008f,"83A2A2");
                     Round(.18f,.95f,.36f,.11f,.18f,"B76D44");
                     Box(-.25f,.887f,.03f,.023f,.015f,.22f,"ABB4B1");
-                    Box(.12f,.25f,-.89f,.42f,.11f,.40f,wood,true);
-                    Box(.12f,.51f,-1.06f,.43f,.46f,.09f,wood,true);
-                    for(int m=-1;m<=1;m+=2)Box(.12f+m*.16f,.10f,-.89f,.06f,.20f,.32f,wood);
+                    Box(.12f,.422f,-.89f,.42f,.11f,.40f,wood,true);
+                    Box(.12f,.703f,-1.06f,.43f,.46f,.09f,wood,true);
+                    for(int m=-1;m<=1;m+=2)for(int n=-1;n<=1;n+=2)
+                        Box(.12f+m*.16f,.19f,-.89f+n*.145f,.06f,.38f,.06f,wood);
+                    Box(.12f,.743f,-1.109f,.35f,.235f,.02f,textile);
+                    Round(.18f,1.042f,.36f,.084f,.006f,"44372E");
+                    Box(.18f,.95f,.428f,.04f,.082f,.058f,"B76D44");
                     break;
                 case Item.Pia:
                     Box(.12f,.42f,0,.59f,.84f,1.68f,"CBC4AD",true);
@@ -101,6 +119,11 @@ static class InterioresMorro {
                     Box(.415f,1.16f,0,.045f,.55f,1.76f,"689C99");
                     for(int j=-3;j<=3;j++)Box(.388f,1.16f,j*.25f,.01f,.55f,.012f,"DFDFCA");
                     Box(.388f,1.16f,0,.01f,.012f,1.75f,"DFDFCA");
+                    Box(.145f,1.089f,.2f,.04f,.09f,.046f,"D0D7CE");
+                    Box(-.012f,.924f,-.49f,.113f,.038f,.19f,"D9B87F");
+                    Box(-.013f,.947f,-.49f,.115f,.012f,.19f,"345D46");
+                    Box(-.248f,.51f,-.22f,.018f,.35f,.19f,"F2E9CF");
+                    Box(-.26f,.39f,-.22f,.009f,.03f,.19f,textile);
                     break;
                 case Item.Fogao:
                     Box(.15f,.43f,0,.59f,.86f,.70f,"E2D8BD",true);
@@ -138,6 +161,11 @@ static class InterioresMorro {
                     for(int band=0;band<3;band++)Box(0,.594f,.12f-band*.09f,.86f,.012f,.04f,"E1C7A5");
                     Box(0,.57f,.63f,.63f,.14f,.32f,"E9D8BB",false,1);
                     Box(0,.48f,1.01f,1.01f,.83f,.095f,wood,true);
+                    // Inlaid headboard and folded quilt at the foot.
+                    Box(0,.744f,.954f,.86f,.208f,.025f,textile);
+                    for(int tuck=-1;tuck<=1;tuck++)Box(tuck*.25f,.75f,.937f,.033f,.033f,.02f,"B9A78A");
+                    Box(0,.625f,-.746f,.93f,.074f,.322f,"E9D8BB",false,1);
+                    Box(0,.666f,-.82f,.93f,.012f,.048f,textile);
                     break;
                 case Item.Armario:
                     Box(.14f,.91f,0,.63f,1.82f,1.16f,wood,true);
@@ -146,6 +174,13 @@ static class InterioresMorro {
                         Box(-.22f,.99f,m*.061f,.043f,.16f,.042f,"B9A78A");
                     }
                     Box(.14f,1.83f,0,.69f,.07f,1.23f,wood);
+                    for(int drawer=0;drawer<2;drawer++){
+                        Box(-.208f,.395f+drawer*.221f,0,.028f,.208f,1.096f,wood);
+                        Box(-.237f,.44f+drawer*.221f,0,.032f,.026f,.22f,"B9A78A");
+                    }
+                    Box(-.211f,1.353f,.286f,.026f,.652f,.405f,"9DBFC6");
+                    Box(.14f,1.984f,-.22f,.47f,.232f,.598f,textile);
+                    Box(.14f,2.088f,-.22f,.49f,.053f,.62f,"C8B99E");
                     break;
                 case Item.Lavanderia:
                     Box(.12f,.46f,.40f,.62f,.92f,.70f,"D4D0BE",true);
@@ -154,6 +189,13 @@ static class InterioresMorro {
                     Box(.15f,1.01f,-.48f,.70f,.13f,.80f,"AEAEA4");
                     Box(.14f,1.09f,-.48f,.45f,.03f,.54f,"6B7772");
                     Box(.18f,1.14f,.40f,.23f,.31f,.24f,textile);
+                    Box(.18f,1.326f,.40f,.12f,.068f,.13f,"B24B3A");
+                    Box(.06f,1.137f,.40f,.018f,.134f,.174f,"F2E9CF");
+                    Box(-.199f,.787f,.40f,.025f,.124f,.64f,"546568");
+                    for(int dial=0;dial<3;dial++)Box(-.221f,.79f,.23f+dial*.16f,.032f,.061f,.061f,"D4D0BE");
+                    Box(.35f,1.25f,-.48f,.048f,.35f,.044f,"D0D7CE");
+                    Box(.246f,1.42f,-.48f,.252f,.04f,.044f,"D0D7CE");
+                    Box(.12f,1.38f,-.48f,.04f,.11f,.044f,"D0D7CE");
                     break;
                 case Item.Banheiro:
                     Box(.28f,.96f,0,.12f,1.92f,2.12f,"709A99",true);
@@ -167,6 +209,12 @@ static class InterioresMorro {
                     Round(-.06f,.93f,.51f,.35f,.025f,"8EABA9");
                     Box(.164f,1.45f,.51f,.065f,.81f,.66f,"394445");
                     Box(.119f,1.45f,.51f,.028f,.72f,.58f,"9DBFC6");
+                    Box(.122f,1.003f,.51f,.044f,.16f,.04f,"8E9B9B");
+                    Box(.054f,1.08f,.51f,.155f,.04f,.04f,"8E9B9B");
+                    Box(-.107f,.952f,.765f,.115f,.047f,.082f,"F2E9CF");
+                    Box(.157f,1.494f,-.46f,.066f,.036f,.56f,"D0D7CE");
+                    Box(.117f,1.284f,-.46f,.026f,.457f,.397f,textile);
+                    Box(.098f,1.085f,-.46f,.014f,.04f,.397f,"E1C7A5");
                     break;
                 case Item.Bar:
                     Box(0,.48f,0,.67f,.96f,1.94f,wood,true);
