@@ -20,11 +20,11 @@ try {
     Select-String -Path $log -Pattern '^PASS |^\w*Exception:|^Error:' | ForEach-Object Line
     if($player.ExitCode -ne 0 -or $report -match '(?m)^\w*Exception:'){throw "Falha no player. Consulte $log"}
     Add-Type -AssemblyName System.Drawing
-    foreach($mark in 'PASS 16x16','PASS grenades','PASS spectator + elimination','PASS first to 10','PASS casual 4x4 75s','PASS HUD 2/3/4 both hands','PASS WARGRID RUNTIME'){
+    foreach($mark in 'PASS 16x16','PASS grenades','PASS spectator + elimination','PASS first to 10','PASS career preview and XP','PASS revive and temporary cover','PASS casual 4x4 75s','PASS HUD 2/3/4 both hands','PASS WARGRID RUNTIME'){
         if(!$report.Contains($mark)){throw "Resultado ausente em $log ($mark)"}
     }
     Add-Type -AssemblyName System.Drawing
-    foreach($shot in 'menu','campo','squad','smoke','spectator'){
+    foreach($shot in 'menu','career','campo','squad','smoke','spectator'){
         $file=Get-Item (Join-Path $dest.FullName "$shot.png")
         $bitmap=[System.Drawing.Bitmap]::new($file.FullName)
         try {

@@ -133,7 +133,7 @@ public partial class Match {
         var visual=operatorVisuals[p.id];
         var rotation=Quaternion.Euler(0,input.peerYaw,0);
         bool aim=input.Held(Keys.Aim)&&!p.Gun.IsMelee;
-        input.peerRecoil=Mathf.MoveTowards(input.peerRecoil,0,dt*7);
+        input.peerRecoil=Mathf.MoveTowards(input.peerRecoil,0,dt*(aim?8.3f:7.4f));
         int fall=MoveControlled(p,ref input.peerVelocity,ref input.peerMotorOwner,ref input.peerStick,input.peerYaw,input.peerAxis,
             input.Held(Keys.Run),input.Held(Keys.Low),aim,input.Held(Keys.Jump),rotation,dt,clock-input.peerThrowAt>=.56f,out bool climbing,out float speed);
         if(!ResolveFall(p,fall))return;

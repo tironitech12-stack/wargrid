@@ -12,9 +12,10 @@ public partial class Match {
     };
     internal Color UniformLook(Operator p,Color fallback)=>WebActive?Dye(looks[p.id]>>4):fallback;
     internal void WeaponLook(Operator actor,GameObject model){
-        if(!model||!WebActive||worker)return;
-        int code=looks[actor.id]&15;
-        if(code==0)return;
+        if(!model||worker)return;
+        if(!WebActive&&actor!=mannequin&&(LanActive||actor.id!=0))return;
+        int code=WebActive?looks[actor.id]&15:weaponFinish;
+        if(code==0&&actor!=mannequin)return;
         var block=new MaterialPropertyBlock();
         foreach(var renderer in model.GetComponentsInChildren<Renderer>(true)){
             var materials=renderer.sharedMaterials;

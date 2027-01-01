@@ -224,9 +224,9 @@ public partial class Match {
         if(precision&&ads)scoped=true;
         if(hero.Gun.IsMelee)ads=scoped=false;
         float sensitivity=ads?.56f*aimSensitivity:lookSensitivity;
-        if(ads&&TouchTarget())sensitivity*=.68f;
+        if(ads)sensitivity*=TouchSensitivity();
         if(scoped)sensitivity/=OpticMagnification(hero.Gun.Spec);yaw+=look.x*sensitivity;pitch=Mathf.Clamp(pitch-look.y*sensitivity,-68,68);
-        recoil=Mathf.MoveTowards(recoil,0,dt*7);
+        recoil=Mathf.MoveTowards(recoil,0,dt*(ads?8.3f:7.4f));
         var rotation=Quaternion.Euler(0,yaw,0);
         if(WebGuest||LanGuest){
             if(hero.Traversal!=TraversalKind.None||heroVisual&&(heroVisual.IsSwapping||heroVisual.HandsOccupied))ads=scoped=false;
@@ -238,8 +238,14 @@ public partial class Match {
         int fallDamage=MovePlayer(axis,run,low,ads,jump,rotation,dt,canTraverse,out bool traversing,out float animationSpeed);
         if(!ResolveFall(hero,fallDamage))return;
         hero.Lean(run&&!ads&&!low?0:leanInput,dt);
-        if(traversing||hero.Healing){
-            fire=ads=scoped=interact=false;
+        if(SquadLocal){
+            if(Input.GetKeyDown(KeyCode.Y))DeployPanel();
+            if(Input.GetMouseButtonDown(2)||Input.GetKeyDown(KeyCode.M))Rally();
+        }
+        bool aiding=SquadLocal&&interact&&NearbyDown(hero,2.6f);
+        if(traversing||hero.Healing||aiding){
+            fire=ads=scoped=false;
+            if(traversing||hero.Healing)interact=false;
         }else{
             if(swap&&(!heroVisual||!heroVisual.IsSwapping&&!heroVisual.HandsOccupied)){
                 SwitchSlot(hero,requestedSlot);
@@ -394,7 +400,7 @@ public partial class Match {
     void OnDestroy(){
         if(streetBed)Destroy(streetBed);
         if(contactMesh)Destroy(contactMesh);if(contactMaterial)Destroy(contactMaterial);
-        ReleaseShow();
+        CloseCareer();ReleaseShow();
         streets?.Dispose();
         CloseLan();
         arsenalPreview?.Dispose();
@@ -494,7 +500,7 @@ public partial class Match {
             if(menuPage==MenuPage.Lan){DrawLan();return;}
             if(menuPage==MenuPage.Arsenal){DrawArsenal();return;}
             if(menuPage==MenuPage.Landing){
-                Landing();
+                if(careerOpen)DrawCareer();else Landing();
                 return;
             }
             if(menuPage==MenuPage.Modes){
@@ -612,7 +618,7 @@ public partial class Match {
             Text(new(mid-270,H/2-158,540,78),title,46,amber);
             Text(new(mid-270,H/2-80,540,55),hero.kills+" ABATES   /   "+hero.damageDealt+" DANO   /   "+Accuracy(hero)+" ACERTO",18,Color.white);
             if(!paused)Text(new(mid-260,H/2-30,520,25),$"AZUL  {rules.score[0]}   ×   {rules.score[1]}  RUBRO   /   {rules.number} ROUNDS",15,cyan);
-            if(!paused&&bots>0)Text(new(mid-315,H/2+178,630,26),Record(),14,Color.white);
+            if(!paused&&bots>0)Text(new(mid-360,H/2+178,720,26),Record()+"   +"+matchXp+" XP",14,Color.white);
             if(!paused&&mvp>=0)Spotlight(mid,H/2-246);
             if(paused&&Button(new(mid-115,H/2-230,230,44),"AJUSTES",false,18))graphicsOpen=true;
             var replayButton=new Rect(mid-205,H/2,410,67);
@@ -663,6 +669,7 @@ public partial class Match {
             if(entry.until<=clock)continue;
             DrawElimination(i,entry.attacker,entry.victim,entry.source);
         }
+        if(SquadLocal)SupportHud(mid);
         if(!hero.Alive&&Respawns)ObjectiveHud(mid);
         if(!hero.Alive&&watched){
             Panel(new(mid-270,H-96,540,76),ink);
@@ -717,8 +724,11 @@ public partial class Match {
         DrawConfirmation(mid);
         if(clock<marker&&lastShotDamage>0){
             string shotLabel=(lastHeadshot?"CABEÇA  •  ":"CORPO  •  ")+lastShotDamage;
-            Panel(new(mid-86,H/2-75,172,30),ink);
-            Text(new(mid-86,H/2-75,172,30),shotLabel,16,lastHeadshot?amber:Color.white);
+            float pulse=Mathf.Clamp01(1-(clock-hitFlashAt)/.36f);
+            var badge=new Rect(mid-88,H/2-94+18*pulse,176,32);
+            Panel(badge,ink);
+            Panel(new(badge.x,badge.yMax-2,176*pulse,2),lastHeadshot?amber:cyan);
+            Text(badge,shotLabel,16+Mathf.RoundToInt(4*pulse),lastHeadshot?amber:Color.white);
         }
         Panel(new(mid-250,H-80,500,64),ink);
         if(gun.finish>clock){
@@ -740,7 +750,7 @@ public partial class Match {
                 bool hot=i==0||(i==RedDotAction&&scoped)||i==14&&hero.lean<0||i==15&&hero.lean>0;
                 var fill=hot?amber:ink;fill.a*=hudAlpha[i];Panel(Key(i),fill);
                 GUI.color=new Color(1,1,1,hudAlpha[i]);
-                Text(Key(i),i==6&&mode==Format.Demolition?"USAR":i==13?actions[i]+" ×"+hero.MedicalKits:i==RedDotAction&&precisionScope?"LUNETA 4×":actions[i],15,i==13&&hero.MedicalKits>0?green:hot?ink:Color.white);GUI.color=Color.white;
+                Text(Key(i),i==6&&SquadLocal?"AJUDAR":i==6&&mode==Format.Demolition?"USAR":i==13?actions[i]+" ×"+hero.MedicalKits:i==RedDotAction&&precisionScope?"LUNETA 4×":actions[i],15,i==13&&hero.MedicalKits>0?green:hot?ink:Color.white);GUI.color=Color.white;
             }
         }else {
             Panel(new(W-372,22,350,170),ink);

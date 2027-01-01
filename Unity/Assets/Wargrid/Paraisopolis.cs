@@ -86,13 +86,13 @@ public sealed partial class Morro {
         TerraceRoutes();
         string[] colors={"267875","EFA62F","599AD0","B54B33"};
         for(int s=-1;s<=1;s+=2){
-            Block(new(s*82,1,0),new(1,2,68),"BC8C69",true);
+            Block(new(s*82,1,0),new(1,2,68),MasonryFinish.BrickPrefix+"EAC8B7",true);
             Solid(new(s*82,8,0),new(1,24,218));
             for(int end=-1;end<=1;end+=2){
-                Block(new(s*82,5,end*83),new(1,10,50),"BC8C69");
-                for(int i=0;i<12;i++)Block(new(s*82,1+i/3f,end*(35+i*2)),new(1,2+i*2/3f,2),"BC8C69");
+                Block(new(s*82,5,end*83),new(1,10,50),MasonryFinish.BrickPrefix+"EAC8B7");
+                for(int i=0;i<12;i++)Block(new(s*82,1+i/3f,end*(35+i*2)),new(1,2+i*2/3f,2),MasonryFinish.BrickPrefix+"EAC8B7");
             }
-            Block(new(0,11,s*108),new(164,6,1),"BB805C",true);
+            Block(new(0,11,s*108),new(164,6,1),MasonryFinish.BrickPrefix+"EBD5BA",true);
             Solid(new(0,3.5f,s*83),new(164,9,50));
             var tilt=Quaternion.Euler(-s*Mathf.Atan(1f/3)*Mathf.Rad2Deg,0,0);
             lot=Matrix4x4.TRS(new(0,4,s*46),tilt,Vector3.one);
@@ -121,7 +121,7 @@ public sealed partial class Morro {
                 }
                 House(k*11,s*71,12,14,2,8,outsideSteps:true);
                 ExternalStair(k*11,s*71,8,12,14);
-                Block(new(k*11,9.35f,s*84),new(16,2.7f,1),"BC8C69",true);
+                BaseWall(k,s);
                 Block(new(k*2,9.2f,s*80),new(4,2.4f,1),iron,true);
                 foreach(int x in new[]{10,29,49,69}){
                     for(int j=0;j<3;j++){
@@ -139,7 +139,7 @@ public sealed partial class Morro {
                             Block(new(k*x,h,z),new(10.25f,.22f,7.96f),"B2B0A8");
                             for(int face=-1;face<=1;face+=2){
                                 if((seed+floor)%3==0)
-                                    Block(new(k*x+face*5.02f,h+1.5f,z),new(.06f,2.8f,7.65f),Painted[seed%Painted.Length]);
+                                    Block(new(k*x+face*5.02f,h+1.5f,z),new(.06f,2.8f,7.65f),MasonryFinish.PlasterPrefix+Painted[seed%Painted.Length]);
                                 for(int col=-1;col<=1;col++){
                                     Block(new(k*x+face*5.08f,h+1.56f,z+col*2.45f),new(.14f,1.48f,1.45f),cream);
                                     Block(new(k*x+face*5.16f,h+1.56f,z+col*2.45f),new(.05f,1.28f,1.25f),iron);

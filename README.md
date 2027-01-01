@@ -2,6 +2,19 @@
 
 Abra **Jogar.cmd** para jogar no Windows ou **Editar.cmd** para abrir o projeto Unity 6.7 LTS. A cena é `Unity/Assets/Wargrid/AltoDaBola.unity`. A geometria é criada ao entrar no modo Play. A instalação local usa o disco D para a engine, os caches e os builds.
 
+## Carreira no dispositivo
+
+Abra **Carreira** no menu inicial para ver o operador em 3D, alternar o uniforme, escolher o acabamento da arma e consultar as últimas cinco partidas. O acabamento vale no jogo local. A conta web mantém o próprio inventário e ranking.
+
+Uma partida concluída com adversários rende 40 XP, mais 10 por abate até 20 abates e 60 pela vitória. Ao completar cinco abates no dia, o jogador recebe 150 XP extras uma vez. A missão segue a data do dispositivo. Cada 500 XP sobe um nível. Os títulos locais são Recruta, Especialista (nível 5), Veterano (10) e Elite (20).
+
+## Casual local com bots
+
+- **E** ou **Ajudar** reanima um aliado. Fique a menos de 2,6 m com visão livre e segure por 2,4 s. Quem cai por disparo inimigo no chão pode ser socorrido uma vez por rodada em até 12 s, se ainda houver aliado em pé. O jogador volta com 55 PV. O último combatente derrubado encerra a disputa da equipe.
+- **Y** ou **Cobertura** instala uma barreira à frente por 10 s, uma vez por rodada. É preciso ter espaço livre e piso plano.
+- **M**, botão central do mouse ou **Reagrupar** marca um ponto por 7 s. Aliados sem alvo tentam chegar perto dele.
+- Essas três ações estão disponíveis no Casual local. A LAN e o servidor web mantêm o protocolo de combate anterior.
+
 ## Controles e desempenho no celular
 
 Em **Gráficos e controles**, escolha 30 ou 60 FPS. O ajuste automático considera a meta escolhida. Em **Editar HUD**, escolha dois, três ou quatro dedos e arraste os botões. Ajuste o tamanho e a opacidade do botão selecionado. Vermelho indica conflito. **2 dedos** restaura as posições originais. Toque em **Concluir** e **Voltar** para salvar.
@@ -26,6 +39,8 @@ Abra **Ajustes** na tela inicial ou durante a pausa. Os controles de sensibilida
 - No minimapa, a seta branca mostra a direção da câmera. O ponto branco acompanha a bola. O arco vermelho indica a direção de onde veio o dano.
 
 ## Multiplayer pelo navegador
+
+Durante a partida, o indicador mostra o tempo de ida e volta até o servidor. A variação é a diferença entre a maior e a menor das últimas oito medições disponíveis.
 
 Abra o [lobby online](https://wargrid.fly.dev/?online=1) ou selecione **Jogar agora → Lobby online** no menu e escolha um nick de 3 a 14 letras, números, hífens ou sublinhados. O navegador guarda o último nick usado. Cada nick é exclusivo dentro da sala e não exige cadastro.
 

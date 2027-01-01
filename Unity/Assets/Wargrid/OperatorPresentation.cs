@@ -89,12 +89,32 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         return true;
     }
 
+    internal void RepaintWeapons(){
+        foreach(var weapon in weapons)if(weapon)Match.Instance.WeaponLook(owner,weapon);
+    }
+    readonly Transform[] teamBands=new Transform[2],bandElbows=new Transform[2];
+    void UpdateBands(){
+        for(int i=0;i<2;i++){
+            var band=teamBands[i];if(!band)continue;
+            var arm=i==0?leftShoulder:rightShoulder;
+            var delta=bandElbows[i].position-arm.position;
+            if(delta.sqrMagnitude>.0001f)band.SetPositionAndRotation(arm.position+delta*.43f,Quaternion.FromToRotation(Vector3.up,delta.normalized));
+        }
+    }
     void AddTeamPatches(Operator actor,Morro map){
         string color=actor.team==0?"55B9EF":"F36849";
         var chest=rig.GetBoneTransform(HumanBodyBones.Chest);
         if(!chest)return;
         var patch=map.Part(actor.transform,new Vector3(0,1.36f,-.28f),new Vector3(.135f,.035f,.025f),color);
         patch.name="Faixa da equipe";
+        for(int i=-1;i<=1;i+=2){
+            var arm=rig.GetBoneTransform(i<0?HumanBodyBones.LeftUpperArm:HumanBodyBones.RightUpperArm);
+            var elbow=rig.GetBoneTransform(i<0?HumanBodyBones.LeftLowerArm:HumanBodyBones.RightLowerArm);
+            if(!arm||!elbow)continue;
+            var band=map.Part(actor.transform,Vector3.zero,new Vector3(.132f,.023f,.132f),color,PrimitiveType.Cylinder);
+            int index=i<0?0:1;
+            teamBands[index]=band;bandElbows[index]=elbow;band.name="Braçadeira";
+        }
         patch.SetParent(chest,true);
         var front=map.Part(actor.transform,new Vector3(0,1.37f,.205f),new Vector3(.115f,.03f,.027f),color);
         front.name="Faixa frontal da equipe";
@@ -366,6 +386,10 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
         float view=Mathf.Sin(inspect*Mathf.PI/2.3f);
         rotation*=Quaternion.Euler(motionWeight*(LandingBlend*10+stride*2.5f*Mathf.Sin(gait)+view*14)-flinch*3,
             motionWeight*view*(-36+12*Mathf.Cos(inspect*4)),motionWeight*(stride*3*Mathf.Cos(gait)+view*32+flinch*8));
+        if(!throwing&&swapFrom<0){
+            float run=sprintBlend*motionWeight;
+            rotation*=Quaternion.Euler(15*run+LandingBlend*3*motionWeight,-13*run,7*run-4*sideWeight*motionWeight);
+        }
         bool compact=Pistol||owner.Gun.Spec?.Group==WeaponGroup.Smgs;
         var pocket=shoulder-axes.up*(.022f*aimWeight)-axes.right*(Pistol?.16f:.084f)-axes.up*(.128f-.089f*aimWeight);
         float reach=Pistol?.505f:compact?.34f:.462f;
@@ -490,6 +514,7 @@ public sealed partial class OperatorPresentation : MonoBehaviour {
 
     void LateUpdate(){
         if(!owner)return;
+        UpdateBands();
         if(ikFrame!=Time.frameCount)return;
         // O Animator resolve o alcance; aplicar a orientaÃ§Ã£o aos ossos finais evita a
         // diferenÃ§a de eixos entre seus alvos humanoides e as palmas desta malha.

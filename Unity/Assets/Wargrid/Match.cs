@@ -48,6 +48,7 @@ public partial class Match:MonoBehaviour {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot(){if(!Instance)new GameObject("WARGRID").AddComponent<Match>();}
     void Awake(){
+        weaponFinish=Mathf.Clamp(PlayerPrefs.GetInt("career.finish"),0,finishes.Length-1);
         outfit=Mathf.Clamp(PlayerPrefs.GetInt("outfit",0),0,2);
 #if !UNITY_WEBGL || UNITY_EDITOR
         worker=Application.isBatchMode&&Array.IndexOf(Environment.GetCommandLineArgs(),"-wargridServer")>=0;
@@ -153,16 +154,17 @@ public partial class Match:MonoBehaviour {
     Magazine[] CreateTrainingLoadout()=>new[]{new Magazine(trainingPrimary),new Magazine(trainingPistol),new Magazine(WeaponCatalog.Knife)};
 
     public void Begin(int total,int difficulty){
+        if(careerOpen)CloseCareer();
         SwitchDistrict(WebActive?total==63:chooseSP&&!LanActive&&!worker);
         mode=WebActive||LanActive?networkMode:total==0?Format.Classic:choice;
         if(mode==Format.Duel)total=total<3?1:3;
-        savedResult=false;absent.Clear();lanLine="";lanDraft="";chatting=false;
+        savedResult=false;matchXp=0;absent.Clear();lanLine="";lanDraft="";chatting=false;
         rules=new RoundRules();
         SpawnRound(total,difficulty);
     }
     readonly HashSet<int> absent=new();
     void SpawnRound(int total,int difficulty){
-        ResetReel();
+        ResetReel();ResetSupport();
         if(total>0&&!WebActive&&!LanGuest&&streets==null){map.OpenRoutes();streets=new Streets(inSP);}
         bots=Mathf.Clamp(total,0,inSP?63:31);level=Mathf.Clamp(difficulty,0,2);
         if(!LanActive&&!WebActive){PlayerPrefs.SetInt("bots",Mathf.Min(31,bots));PlayerPrefs.SetInt("level",level);}
@@ -277,6 +279,7 @@ public partial class Match:MonoBehaviour {
             else if(p.id!=0)Brain(p,dt);
         }
         Effects(dt);
+        if(SquadLocal)TickSupport(dt);
         aliveBlue=aliveRed=0;
         foreach(var p in actors)if(p.Alive){
             if(p.team==0)aliveBlue++;else aliveRed++;
@@ -284,7 +287,7 @@ public partial class Match:MonoBehaviour {
         UpdateBall(dt);UpdateCritters(dt,false);
         if(bots>0){
             AdvanceFormat(dt);
-            if(rules.Frozen)FinishRound();
+            if(rules.Frozen){if(SquadLocal)ResolveDowned();FinishRound();}
         }
         if(!worker&&!hero.Alive){
             if(bots==0)rules.ended=true;
@@ -313,6 +316,10 @@ public partial class Match:MonoBehaviour {
         p.hp=Mathf.Max(0,p.hp-amount);p.hurt=clock+.28f;
         if(by==hero&&p!=hero&&p.team!=by.team){marker=clock+.14f;lastShotDamage=0;lastHeadshot=false;}
         if(p.Alive)return;
+        if(SquadLocal&&!environmental&&by.team!=p.team&&TryDown(p,by,source))return;
+        Eliminate(p,by,source);
+    }
+    void Eliminate(Operator p,Operator by,byte source){
         eliminatedBy[p.id]=by.id;
         RewardDeath(p,by);
         if(p.team!=by.team)by.kills++;
@@ -590,7 +597,7 @@ public partial class Match:MonoBehaviour {
         }
         if(totalDealt>0)p.hits++;
         if(IsRemote(p)&&totalDealt>0){inputs[p.id].damage=totalDealt;inputs[p.id].headshot=headshot;}
-        if(p==hero&&totalDealt>0){lastShotDamage=totalDealt;lastHeadshot=headshot;marker=clock+.36f;}
+        if(p==hero&&totalDealt>0){hitFlashAt=clock;lastShotDamage=totalDealt;lastHeadshot=headshot;marker=clock+.36f;}
     }
     static Vector3 Flat(Vector3 v)=>new(v.x,0,v.z);
     Operator watched;
@@ -641,6 +648,7 @@ public partial class Match:MonoBehaviour {
         p.inventory[type]--;p.plan=clock+12;p.shootAt=clock+.6f;
     }
     void Brain(Operator p,float dt){
+        if(SquadLocal&&HelpSquad(p,dt))return;
         if(p.Healing){MoveBot(p,Vector3.zero,false,0,dt);return;}
         if(clock<p.blind){
             p.target=-1;
@@ -723,6 +731,8 @@ public partial class Match:MonoBehaviour {
             }
             if(inSP&&enemy<0&&mode==Format.Classic&&Mathf.Abs(p.Pos.z)<34&&clock<40&&p.id/2%8==6)
                 dest=new Vector3(p.id<32?-44:44,7.2f,Side(p.team)==0?-19:19);
+            if(SquadLocal&&p.team==hero.team&&clock<rallyUntil&&enemy<0)
+                dest=rallyPoint+new Vector3((p.id%3-1)*1.6f,0,0);
             p.goal=dest;
             var deltaGoal=Flat(dest-p.Pos);
             bool blocked=Physics.SphereCast(p.Pos+Vector3.up,.42f,deltaGoal.normalized,out _,deltaGoal.magnitude,Morro.Mask);

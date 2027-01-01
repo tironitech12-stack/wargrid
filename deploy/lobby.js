@@ -150,14 +150,29 @@
     if(!message&&me===0&&el('ready').disabled)note('Aguardando os convidados confirmarem.')
   }
   let fresh=false,ticket=null,retry=0,until=0,sent=0
+  const samples=[]
+  function resetLatency(){
+    sent=0
+    samples.length=0
+    status.style.color='#fff'
+  }
   const status=document.createElement('span')
   status.style.cssText='position:fixed;right:12px;bottom:8px;color:#fff;background:#14202dcc;font:12px sans-serif;padding:4px 8px;z-index:12;pointer-events:none'
   status.hidden=true;document.body.append(status)
   setInterval(()=>{
     status.hidden=!active
-    if(active&&socket?.readyState===1){sent=performance.now();command('ping')}
+    if(!active){resetLatency();return}
+    if(socket?.readyState!==1)return
+    if(sent){
+      status.textContent='Aguardando resposta…'
+      status.style.color='#ffae63'
+      return
+    }
+    sent=performance.now()
+    command('ping')
   },2500)
   function lost(){
+    resetLatency()
     stopVoice();closeTalk()
     if(!ticket||!active)return fail('Conexão encerrada.')
     if(!until)until=performance.now()+14500
@@ -201,7 +216,17 @@
     clearTimeout(timeout)
     if(m.chat){line(m);return}
     if(m.voice){voiceSignal(m).catch(()=>dropPeer(m.peer));return}
-    if(m.pong){status.textContent=Math.round(performance.now()-sent)+' ms';return}
+    if(m.pong){
+      if(!sent)return
+      const ms=Math.round(performance.now()-sent)
+      sent=0
+      samples.push(ms)
+      if(samples.length>8)samples.shift()
+      const variation=Math.max(...samples)-Math.min(...samples)
+      status.style.color=ms>160||variation>90?'#ffae63':ms>90?'#ffe099':'#8bf1ca'
+      status.textContent=ms+' ms'+(samples.length>2?'  ·  variação '+variation+' ms':'')
+      return
+    }
     if(m.resumed){remember(m.ticket);until=0;fresh=false;status.textContent='Reconectado';if(!m.start)return}
     if(m.error&&until)return fail(m.error)
     if(m.available){renderRooms(m.available);return}
@@ -253,7 +278,7 @@
   el('join').onclick=()=>connect('join')
   el('code').onkeydown=e=>{if(e.key==='Enter')connect('join')}
   const modes=['Competitivo','Casual','Duelo','Mata-mata','Dominação','Futebol armado','Demolição']
-  const briefs=['Vença 10 rounds.','Vença 5 rounds.','1×1 ou 2×2 no campo. Vença 5 rounds.','30 abates por equipe. Retorno em 3 s.','Ocupe A, B e C até 100 pontos.','Marque 5 gols. E para chutar.','Azul arma em A ou B. Rubro desarma. Segure E por 2,5 s.']
+  const briefs=['Vença 10 rounds.','Vença 4 rounds de 75 s.','1×1 ou 2×2 no campo. Vença 5 rounds.','30 abates por equipe. Retorno em 3 s.','Ocupe A, B e C até 100 pontos.','Marque 5 gols. E para chutar.','Azul arma em A ou B. Rubro desarma. Segure E por 2,5 s.']
   el('mode').onclick=()=>send(JSON.stringify({type:'mode',mode:((room.mode||0)+1)%modes.length}))
   el('district').onclick=()=>send(JSON.stringify({type:'fill',count:room.fill===64?0:64}))
   el('fill').onclick=()=>{

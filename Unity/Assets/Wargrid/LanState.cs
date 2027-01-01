@@ -124,7 +124,7 @@ public partial class Match {
                 PlayWeaponReport(p);
                 if(operatorVisuals[p.id])operatorVisuals[p.id].Fire();
             }
-            if(p==hero&&hits>p.hits)marker=clock+.36f;
+            if(p==hero&&hits>p.hits){marker=clock+.36f;hitFlashAt=clock;}
             p.shots=shots;p.hits=hits;
             if(!(WebActive?dedicated||p.id>0:p==hero))p.Gun.finish=Number(r);
             p.replicaTraversal=(TraversalKind)r.ReadByte();

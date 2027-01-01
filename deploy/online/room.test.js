@@ -41,6 +41,8 @@ test('sala 16x16, comandos, estado, revanche e desconexões',{timeout:60000},asy
   await host.read(m=>m.error)
   host.sendJSON({type:'create',nick:'Capitão'})
   const code=(await host.read(m=>m.room)).room
+  host.sendJSON({type:'ping'})
+  assert.equal((await host.read(m=>m.pong)).pong,true)
   if(!process.env.TEST_WS){
     const a=await open(),b=await open()
     try{

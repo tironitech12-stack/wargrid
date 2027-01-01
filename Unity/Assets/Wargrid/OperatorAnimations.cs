@@ -2,6 +2,7 @@ using UnityEngine;
 
 namespace Wargrid {
 public sealed partial class OperatorPresentation {
+    float sprintBlend,sideWeight;
     float stride,aimWeight,settle,pulse,inspect,flinch,gait,LandingBlend,lastReload;
     internal void HitReaction(){flinch=1;inspect=0;}
     struct Contact {
@@ -16,6 +17,11 @@ public sealed partial class OperatorPresentation {
         if(owner==Match.Instance.LocalActor&&Input.GetKeyDown(KeyCode.I)&&!ads&&!owner.Healing&&speed<.6f)inspect=2.3f;
         inspect=ads||speed>.65f||owner.Healing||reloadPose>0||IsSwapping||HandsOccupied||owner.Airborne?0:Mathf.Max(0,inspect-dt);
         flinch=Mathf.MoveTowards(flinch,0,dt*5.5f);
+        var velocity=owner.replicaVelocity!=Vector3.zero?owner.replicaVelocity:owner.motor.velocity;
+        float side=Vector3.Dot(velocity,owner.transform.right);
+        float forward=Vector3.Dot(velocity,owner.transform.forward);
+        sideWeight=Mathf.Lerp(sideWeight,Mathf.Clamp(side/5.25f,-1,1),1-Mathf.Exp(-13*dt));
+        sprintBlend=Mathf.MoveTowards(sprintBlend,ads||owner.low||owner.Airborne?0:Mathf.InverseLerp(5.3f,7.6f,forward),dt*8);
         gait+=dt*(owner.low?7:12)*speed;
         LandingBlend=Mathf.MoveTowards(LandingBlend,owner.Airborne?1:0,dt*6);
         pitch=lookPitch;

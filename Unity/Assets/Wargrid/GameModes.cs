@@ -1,6 +1,128 @@
 using UnityEngine;
 namespace Wargrid {
 public partial class Match {
+    bool SquadLocal=>mode==Format.Short&&!WebActive&&!LanActive&&!worker;
+    readonly Operator[] downBy=new Operator[64],medic=new Operator[64];
+    readonly byte[] downSource=new byte[64];
+    readonly bool[] rescued=new bool[64];
+    readonly float[] expires=new float[64],rescueTime=new float[64];
+    float rallyUntil,panelUntil,hitFlashAt;
+    Vector3 rallyPoint;
+    Transform barricade;
+    bool panelUsed;
+    void ResetSupport(){
+        System.Array.Clear(downBy,0,64);System.Array.Clear(medic,0,64);
+        System.Array.Clear(rescued,0,64);System.Array.Clear(rescueTime,0,64);
+        rallyUntil=panelUntil=0;panelUsed=false;barricade=null;
+    }
+    bool TryDown(Operator p,Operator attacker,byte source){
+        if(rescued[p.id]||p.Airborne||p.Traversal!=TraversalKind.None)return false;
+        foreach(var mate in actors)if(mate.team==p.team&&mate.Alive){
+            downBy[p.id]=attacker;downSource[p.id]=source;expires[p.id]=clock+12;
+            p.low=true;p.target=-1;p.lean=0;
+            if(p==hero){if(shopping)SetShopping(false);interact=false;}
+            if(attacker==hero)Toast(p.name+" DERRUBADO");
+            return true;
+        }
+        return false;
+    }
+    void BleedOut(Operator p){
+        int id=p.id;var attacker=downBy[id];downBy[id]=null;
+        Eliminate(p,attacker,downSource[id]);
+    }
+    void ResolveDowned(){foreach(var p in actors)if(downBy[p.id])BleedOut(p);}
+    Operator NearbyDown(Operator m,float range){
+        Operator best=null;float limit=range*range;
+        foreach(var p in actors){
+            if(!downBy[p.id]||m.team!=p.team||p==m)continue;
+            float distance=(m.Pos-p.Pos).sqrMagnitude;
+            if(distance>=limit||Physics.Linecast(m.Eye,p.Pos+Vector3.up*.65f,Morro.Mask))continue;
+            best=p;limit=distance;
+        }
+        return best;
+    }
+    bool HelpSquad(Operator bot,float dt){
+        if(bot.Healing||clock<bot.blind||clock<bot.hurt)return false;
+        var ally=NearbyDown(bot,12);
+        if(!ally||medic[ally.id]&&medic[ally.id]!=bot)return false;
+        var delta=Flat(ally.Pos-bot.Pos);
+        bot.angle=Mathf.MoveTowardsAngle(bot.angle,Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,420*dt);
+        MoveBot(bot,delta.sqrMagnitude<3?Vector3.zero:delta.normalized*5,false,25,dt);
+        return true;
+    }
+    void TickSupport(float dt){
+        if(barricade&&clock>=panelUntil){barricade.gameObject.SetActive(false);Destroy(barricade.gameObject);barricade=null;}
+        foreach(var p in actors){
+            int id=p.id;if(!downBy[id])continue;
+            if(clock>=expires[id]){BleedOut(p);continue;}
+            if(operatorVisuals[id])operatorVisuals[id].Pose(40,false,0,dt);
+            Operator helper=null;
+            foreach(var m in actors){
+                if(!m.Alive||m.team!=p.team||m.Healing||clock<m.hurt||clock<m.blind||m.Airborne||m.Traversal!=TraversalKind.None)continue;
+                if(m==hero&&(!interact||shopping))continue;
+                if((m.Pos-p.Pos).sqrMagnitude>6.76f||NearbyDown(m,2.6f)!=p)continue;
+                helper=m;if(m==hero||m==medic[id])break;
+            }
+            if(!helper||medic[id]!=helper)rescueTime[id]=0;
+            medic[id]=helper;
+            if(!helper)continue;
+            rescueTime[id]+=dt;
+            if(rescueTime[id]<2.4f)continue;
+            downBy[id]=null;medic[id]=null;rescued[id]=true;
+            p.hp=55;p.spawnShield=clock+.7f;p.think=0;p.low=false;
+            if(p==hero){watched=null;recoil=0;playerPlanarVelocity=Vector3.zero;deathAt=-10;Toast("DE VOLTA  •  55 PV");}
+            if(helper==hero)Toast(p.name+" REANIMADO");
+        }
+    }
+    void Rally(){
+        var ray=cam.ViewportPointToRay(new Vector3(.5f,.5f,0));
+        var point=Physics.Raycast(ray,out var hit,65,Morro.Mask)?hit.point-ray.direction*.5f:hero.Pos+Flat(ray.direction).normalized*22;
+        if(!Physics.Raycast(point+Vector3.up*2,Vector3.down,out var floor,15,Morro.Mask)||floor.normal.y<.7f){Toast("MARQUE O CHÃO");return;}
+        rallyPoint=floor.point;rallyUntil=clock+7;
+    }
+    void DeployPanel(){
+        if(panelUsed||hero.Airborne||hero.Healing)return;
+        var rotation=Quaternion.Euler(0,yaw,0);
+        var front=rotation*Vector3.forward;
+        var at=hero.Pos+front*2.6f;
+        if(Physics.Linecast(hero.Eye,at+Vector3.up,Morro.Mask)||
+           !Physics.Raycast(at+Vector3.up,Vector3.down,out var ground,2,Morro.Mask)||ground.normal.y<.94f||
+           Physics.CheckBox(ground.point+Vector3.up*.85f,new Vector3(1.55f,.76f,.25f),rotation,Morro.Mask|(1<<Morro.Body))){
+            Toast("SEM ESPAÇO PARA COBERTURA");return;
+        }
+        foreach(var p in actors)if((p.Pos-ground.point).sqrMagnitude<3.3f){Toast("ÁREA OCUPADA");return;}
+        barricade=new GameObject("Escudo urbano"){layer=Morro.Wall}.transform;
+        barricade.SetParent(round,false);barricade.SetPositionAndRotation(ground.point,rotation);
+        var box=barricade.gameObject.AddComponent<BoxCollider>();box.center=Vector3.up*.8f;box.size=new Vector3(3,1.6f,.18f);
+        for(int i=-1;i<=1;i++){
+            map.Part(barricade,new Vector3(i,.8f,0),new Vector3(.99f,1.6f,.16f),"354956");
+            map.Part(barricade,new Vector3(i,1.44f,0),new Vector3(.98f,.075f,.18f),"E7A441");
+            map.Part(barricade,new Vector3(i,.75f,0),new Vector3(.1f,1.48f,.19f),"25333F");
+        }
+        panelUsed=true;panelUntil=clock+10;
+    }
+    void SupportHud(float mid){
+        if(downBy[hero.id])Text(new(mid-210,112,420,35),"AGUARDE SOCORRO   "+Mathf.CeilToInt(expires[hero.id]-clock)+" s",21,amber);
+        if(!hero.Alive||shopping)return;
+        if(Application.isMobilePlatform){
+            if(!panelUsed&&Button(new(mid-157,106,150,43),"COBERTURA",false,15))DeployPanel();
+            if(Button(new(mid+7,106,150,43),"REAGRUPAR",false,15))Rally();
+        }else Text(new(mid-230,104,460,28),(panelUsed?"":"Y  COBERTURA     ")+"M  REAGRUPAR",14,cyan);
+        void Tag(Vector3 point,string label,Color color){
+            var screen=cam.WorldToScreenPoint(point+Vector3.up*1.55f);
+            if(screen.z<=0)return;
+            float x=Mathf.Clamp((screen.x-Screen.safeArea.xMin)/scale,82,W-82);
+            float y=Mathf.Clamp((Screen.safeArea.yMax-screen.y)/scale,155,H-145);
+            Panel(new(x-81,y,162,26),ink);Text(new(x-81,y,162,26),label,14,color);
+        }
+        if(clock<rallyUntil)Tag(rallyPoint,"REAGRUPAR  "+Mathf.RoundToInt(Vector3.Distance(hero.Pos,rallyPoint))+" m",cyan);
+        foreach(var p in actors)if(p.team==hero.team&&downBy[p.id]){
+            Tag(p.Pos,"SOCORRO   "+Mathf.CeilToInt(expires[p.id]-clock)+" s",amber);
+            if(NearbyDown(hero,2.6f)!=p)continue;
+            Text(new(mid-175,H*.61f,350,30),Application.isMobilePlatform?"SEGURE AJUDAR":"SEGURE E PARA REANIMAR",18,green);
+            Panel(new(mid-110,H*.61f+32,220*rescueTime[p.id]/2.4f,5),green);
+        }
+    }
     enum Format { Classic,Short,Duel,Deathmatch,Control,Football,Demolition }
     Format mode,choice,networkMode;
     bool savedResult;
@@ -9,6 +131,7 @@ public partial class Match {
         savedResult=true;
         var key=RecordKey;
         bool win=rules.winner==hero.team;
+        AwardCareer(win);
         PlayerPrefs.SetInt(key+".games",PlayerPrefs.GetInt(key+".games")+1);
         if(win)PlayerPrefs.SetInt(key+".wins",PlayerPrefs.GetInt(key+".wins")+1);
         for(int i=4;i>0;i--)PlayerPrefs.SetString(key+i,PlayerPrefs.GetString(key+(i-1)));

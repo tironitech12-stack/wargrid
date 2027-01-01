@@ -110,12 +110,25 @@ public partial class Match {
     }
     IEnumerator Start(){
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"-checkParaisopolis")>=0){
+            Application.runInBackground=true;
             int previousBots=bots,previousLevel=level;
             try{
                 CheckPaulista();
             }catch(Exception e){Debug.LogException(e);Application.Quit(1);yield break;}
             finally{PlayerPrefs.SetInt("bots",previousBots);PlayerPrefs.SetInt("level",previousLevel);}
             for(int frame=0;frame<8;frame++)yield return null;
+            if(SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null){
+                yield return new WaitForEndOfFrame();
+                var saved=new Pose(cam.transform.position,cam.transform.rotation);
+                float oldFov=cam.fieldOfView;
+                cam.fieldOfView=66;
+                for(int end=-1;end<=1;end+=2){
+                    var baseSpawn=Morro.PaulistaSpawn(end>0?1:0,0);
+                    cam.transform.SetPositionAndRotation(baseSpawn+new Vector3(-end*.68f,2.08f,end*3.4f),Quaternion.Euler(4,end>0?180:0,0));
+                    CaptureCamera(Path.Combine(Path.GetDirectoryName(Application.dataPath),end>0?"BaseRubro.png":"BaseAzul.png"));
+                }
+                cam.transform.SetPositionAndRotation(saved.position,saved.rotation);cam.fieldOfView=oldFov;
+            }
             float start=Time.realtimeSinceStartup;
             bool sampled=false;
             int frames=0;
@@ -146,6 +159,17 @@ public partial class Match {
         yield return new WaitForSeconds(2f);
         yield return new WaitForEndOfFrame();
         CaptureCamera(Path.Combine(path,"menu.png"));
+        OpenCareer();yield return new WaitForSeconds(.6f);yield return new WaitForEndOfFrame();
+        if(!portrait||!portrait.IsCreated()||!modelView||Experience(5,true,true)!=300)throw new Exception("career preview");
+        var previousFrame=RenderTexture.active;
+        var portraitPixels=new Texture2D(portrait.width,portrait.height,TextureFormat.RGB24,false);
+        try{
+            RenderTexture.active=portrait;
+            portraitPixels.ReadPixels(new Rect(0,0,portrait.width,portrait.height),0,0,false);
+            File.WriteAllBytes(Path.Combine(path,"career.png"),portraitPixels.EncodeToPNG());
+        }finally{RenderTexture.active=previousFrame;Destroy(portraitPixels);}
+        yield return new WaitForSeconds(.3f);
+        CloseCareer();Debug.Log("PASS career preview and XP");
         yield return new WaitForSeconds(.3f);
         Begin(3,1);
         if(hero.cash!=800||hero.primary||hero.slot!=1)throw new Exception("starter kit");
@@ -227,6 +251,24 @@ public partial class Match {
         if(Side(hero.team)==hero.team)throw new Exception("side switch");
         Debug.Log("PASS first to 10");
         choice=Format.Short;Begin(7,1);
+        rules.countdown=0;clock=1;
+        var partner=actors[2];var attacker=actors[1];
+        partner.motor.enabled=false;partner.transform.position=hero.Pos+Vector3.right*1.35f;partner.motor.enabled=true;
+        Damage(partner,Operator.MaxHealth,attacker);
+        if(!downBy[partner.id]||attacker.kills!=0)throw new Exception("downed");
+        interact=true;TickSupport(1);interact=false;TickSupport(.2f);
+        if(rescueTime[partner.id]!=0)throw new Exception("interrupted revive");
+        interact=true;TickSupport(2.5f);interact=false;
+        if(partner.hp!=55||downBy[partner.id])throw new Exception("revive");
+        clock+=1;Damage(partner,Operator.MaxHealth,attacker);
+        if(attacker.kills!=1||partner.Alive||downBy[partner.id])throw new Exception("second knock");
+        hero.motor.enabled=false;hero.transform.position=new Vector3(0,0,-8);hero.motor.enabled=true;
+        yaw=0;Physics.SyncTransforms();DeployPanel();Physics.SyncTransforms();
+        if(!barricade||!Physics.Linecast(hero.Pos+Vector3.up,hero.Pos+Vector3.up+Vector3.forward*4,Morro.Mask))throw new Exception("cover");
+        clock+=11;TickSupport(.1f);
+        if(barricade)throw new Exception("cover expiration");
+        Debug.Log("PASS revive and temporary cover");
+        Begin(7,1);
         for(int n=1;n<=4;n++){
             if(rules.goal!=4||rules.remaining!=75||ChangedEnds!=(n==4)||actors.Count!=8)throw new Exception("casual setup "+n);
             rules.countdown=0;rules.Step(75,4,3);

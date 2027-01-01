@@ -123,12 +123,101 @@ public partial class Match {
             lanDraft="";chatting=false;GUI.FocusControl(null);Unlock(false);
         }
     }
+    bool careerOpen;
+    int weaponFinish;
+    static readonly string[] finishes={"ORIGINAL","MATA","GELO","COBRE","OURO","MAR","VIOLETA"};
+    Operator mannequin;
+    OperatorPresentation modelView;
+    Camera portraitCamera;
+    RenderTexture portrait;
+    int matchXp;
+    const int LevelXp=500;
+    int CareerXp=>PlayerPrefs.GetInt("career.xp");
+    int Today=>int.Parse(System.DateTime.Now.ToString("yyyyMMdd",System.Globalization.CultureInfo.InvariantCulture));
+    int DailyKills=>PlayerPrefs.GetInt("career.day")==Today?PlayerPrefs.GetInt("career.kills"):0;
+    static int Experience(int kills,bool win,bool bonus)=>40+Mathf.Min(20,kills)*10+(win?60:0)+(bonus?150:0);
+    void AwardCareer(bool win){
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-wargridCheck")>=0)return;
+        int old=DailyKills,now=old+hero.kills;
+        matchXp=Experience(hero.kills,win,old<5&&now>=5);
+        PlayerPrefs.SetInt("career.day",Today);PlayerPrefs.SetInt("career.kills",now);
+        PlayerPrefs.SetInt("career.xp",CareerXp+matchXp);
+        for(int i=4;i>0;i--)PlayerPrefs.SetString("career.log"+i,PlayerPrefs.GetString("career.log"+(i-1)));
+        PlayerPrefs.SetString("career.log0",formats[(int)mode]+"    "+(win?"V":"D")+"  "+rules.score[hero.team]+" × "+rules.score[1-hero.team]+
+            "    "+hero.kills+" ABATES    "+hero.damageDealt+" DANO    +"+matchXp+" XP");
+    }
+    void OpenCareer(){
+        careerOpen=true;
+        mannequin=new GameObject("Operador da carreira").AddComponent<Operator>();
+        var basePoint=Vector3.up*450;
+        mannequin.Setup(map,0,avatarTeam,basePoint);
+        mannequin.guns=CreateTrainingLoadout();mannequin.primary=true;mannequin.slot=0;
+        var prefab=avatarTeam==1&&rubroVisualPrefab?rubroVisualPrefab:heroVisualPrefab;
+        if(prefab){
+            var visual=Instantiate(prefab,mannequin.transform);
+            modelView=visual.AddComponent<OperatorPresentation>();
+            if(modelView.Setup(mannequin,map,null,ImportedWeaponPrefab))modelView.Outfit(outfit);
+            else{Destroy(visual);modelView=null;}
+        }
+        portraitCamera=new GameObject("Retrato").AddComponent<Camera>();
+        var keyLight=portraitCamera.gameObject.AddComponent<Light>();
+        keyLight.type=LightType.Point;keyLight.range=6;keyLight.intensity=1.8f;keyLight.color=new Color(.94f,.97f,1);
+        portraitCamera.enabled=false;portraitCamera.clearFlags=CameraClearFlags.SolidColor;
+        portraitCamera.backgroundColor=new Color(.08f,.13f,.17f);
+        portraitCamera.transform.position=basePoint+new Vector3(0,1.1f,3.4f);
+        portraitCamera.transform.LookAt(basePoint+Vector3.up*.96f);
+        portraitCamera.fieldOfView=37;portraitCamera.farClipPlane=6;
+        portrait=new RenderTexture(420,560,16);portraitCamera.targetTexture=portrait;
+    }
+    void UpdateCareer(){
+        if(!careerOpen||!mannequin)return;
+        mannequin.transform.rotation=Quaternion.Euler(0,-23+Mathf.Sin(Time.unscaledTime*.55f)*17,0);
+        if(modelView)modelView.Pose(6,false,0,Time.unscaledDeltaTime);
+        portraitCamera.Render();
+    }
+    void CloseCareer(){
+        careerOpen=false;
+        if(mannequin)Destroy(mannequin.gameObject);
+        if(portraitCamera){portraitCamera.targetTexture=null;Destroy(portraitCamera.gameObject);}
+        if(portrait){portrait.Release();Destroy(portrait);}
+        modelView=null;portrait=null;mannequin=null;portraitCamera=null;
+    }
+    void DrawCareer(){
+        DrawMenuBackdrop();Panel(new(0,0,W,H),ink);
+        float x=W/2-550,y=H/2-306;
+        int xp=CareerXp,lv=1+xp/LevelXp;
+        string rank=lv>=20?"ELITE":lv>=10?"VETERANO":lv>=5?"ESPECIALISTA":"RECRUTA";
+        GUI.DrawTexture(new(x,y,405,540),portrait);
+        if(Button(new(x,y+551,405,52),"UNIFORME    /    "+Fabrics[outfit],false,18)){
+            outfit=(outfit+1)%3;PlayerPrefs.SetInt("outfit",outfit);PlayerPrefs.Save();
+            if(modelView)modelView.Outfit(outfit);
+        }
+        x+=450;
+        Text(new(x,y,635,38),"CARREIRA   /   NESTE DISPOSITIVO",18,cyan,true);
+        Text(new(x,y+44,635,61),rank+"    /    NV. "+lv,36,Color.white,true);
+        Panel(new(x,y+115,630,8),steel);Panel(new(x,y+115,630*(xp%LevelXp)/LevelXp,8),amber);
+        Text(new(x,y+129,635,35),(xp%LevelXp)+" / 500 XP    •    PRÓXIMO NÍVEL",15,amber,true);
+        Panel(new(x,y+178,630,90),steel);
+        Text(new(x+18,y+187,590,33),"MISSÃO DIÁRIA    /    5 ABATES    +150 XP",18,Color.white,true);
+        Text(new(x+18,y+223,590,30),DailyKills>=5?"CONCLUÍDA":DailyKills+" / 5    •    Conclua a partida para receber o bônus",16,green,true);
+        Text(new(x,y+285,630,40),"ÚLTIMAS PARTIDAS",18,cyan,true);
+        for(int i=0;i<5;i++){
+            string line=PlayerPrefs.GetString("career.log"+i,i==0?"Conclua uma partida para começar.":"");
+            Text(new(x,y+332+39*i,640,36),line,16,Color.white,true);
+        }
+        if(Button(new(x,y+551,365,52),"ARMA    /    "+finishes[weaponFinish],false,18)){
+            weaponFinish=(weaponFinish+1)%finishes.Length;PlayerPrefs.SetInt("career.finish",weaponFinish);PlayerPrefs.Save();
+            if(modelView)modelView.RepaintWeapons();
+        }
+        if(Button(new(x+390,y+551,240,52),"VOLTAR",true,18))CloseCareer();
+    }
     void Landing(){
         DrawMenuBackdrop();
         Panel(new(0,0,W,H),new Color(.014f,.045f,.085f,.53f));
         Panel(new(0,0,W*.48f,H),new Color(.014f,.04f,.066f,.75f));
         Panel(new(0,0,W,78),ink);
         Text(new(52,15,590,47),"WARGRID    ///    OPERAÇÕES URBANAS",19,amber,true);
+        if(Button(new(W-463,17,205,44),"CARREIRA   NV. "+(1+CareerXp/LevelXp),false,17))OpenCareer();
         if(Button(new(W-242,17,205,44),"AJUSTES",false,18))graphicsOpen=true;
         Panel(new(66,H*.263f,94,5),amber);
         Text(new(66,H*.29f,580,40),"RIO DE JANEIRO     /     SÃO PAULO",18,cyan,true);
@@ -147,4 +236,7 @@ public partial class Match {
         Panel(new(mid-260,y,520,62),ink);
         Panel(new(mid-260,y,5,62),amber);
         Text(new(mid-248,y+3,496,28),"MVP    /    "+actors[mvp].name,20,amber);
-        Text(new(mid-248,y+31,496,24),roundKills[mvp]+" ABATES     •  
+        Text(new(mid-248,y+31,496,24),roundKills[mvp]+" ABATES     •     "+roundDamage[mvp]+" DE DANO",15,cyan);
+    }
+}
+}

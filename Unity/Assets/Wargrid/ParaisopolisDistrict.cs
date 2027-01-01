@@ -2,6 +2,39 @@ using UnityEngine;
 namespace Wargrid {
 public sealed partial class Morro {
     const string SteelSP="394142",ChalkSP="F4F1DE";
+    // Only the original footprint is solid. Trim stays out of navigation and cover tests.
+    void BaseWall(int side,int end){
+        float x=side*11,z=end*84;
+        Block(new(x,9.35f,z),new(16,2.7f,1),MasonryFinish.BrickPrefix+"EAC8B7",true);
+        Block(new(x,8.14f,z),new(16.02f,.28f,1.04f),"C1B3A0");
+        Block(new(x,10.64f,z),new(16.08f,.12f,1.12f),"C1B3A0");
+        for(int j=-2;j<=2;j++)
+            Block(new(x+j*3.945f,9.41f,z),new(.21f,2.48f,1.065f),"C1B3A0");
+    }
+    void BaseWorkshop(float x,float z,float h,int side,int end,int style){
+        string plaster=MasonryFinish.PlasterPrefix+Painted[3+style];
+        Block(new(x,8+h/2,z),new(6,h,2.8f),plaster,true);
+        Block(new(x,8.19f,z),new(6.045f,.38f,2.85f),"C1B3A0");
+        Block(new(x,8+h-.11f,z),new(6.07f,.15f,2.9f),"C1B3A0");
+        // The entrance faces the lane. A recessed-looking barred window faces spawn.
+        float front=z+end*1.4f,wx=x-side*1.12f;
+        Block(new(wx,9.68f,front+end*.025f),new(2.06f,1.3f,.08f),"C1B3A0");
+        Block(new(wx,9.68f,front+end*.077f),new(1.88f,1.12f,.035f),"24373C");
+        for(int j=-3;j<=3;j++)
+            Block(new(wx+j*.24f,9.68f,front+end*.114f),new(.032f,1.14f,.045f),"738080");
+        Block(new(wx,9.68f,front+end*.105f),new(1.9f,.04f,.05f),"738080");
+        Block(new(wx,9.035f,front+end*.09f),new(2.18f,.105f,.22f),"C1B3A0");
+        float door=x+side*1.44f;
+        Block(new(door,9.16f,front+end*.052f),new(1.25f,2.32f,.116f),"C1B3A0");
+        Block(new(door,9.11f,front+end*.123f),new(1.07f,2.22f,.048f),JoineryPrefix+"825D42");
+        for(int i=1;i<5;i++)
+            Block(new(door,8+i*.44f,front+end*.15f),new(1.03f,.026f,.02f),"49372D");
+        Block(new(door-side*.37f,9,front+end*.18f),new(.14f,.05f,.07f),"C1B3A0");
+        float vent=x-side*3.03f;
+        Block(new(vent,10.12f,z),new(.09f,.66f,1.34f),SteelSP);
+        for(int j=-2;j<=2;j++)
+            Block(new(vent-side*.05f,10.12f+j*.117f,z),new(.055f,.047f,1.28f),"86938E");
+    }
     void DenseBlocks(){
         // Split the long outer streets into short alleys, leaving both ends open.
         foreach(int k in new[]{-1,1})foreach(int s in new[]{-1,1}){
@@ -10,7 +43,7 @@ public sealed partial class Morro {
                 float w=3.9f+i%2*.7f;
                 Block(new(x,h/2,z),new(w,h,4.12f),MasonryFinish.BrickPrefix+Bricks[i],true);
                 Block(new(x,h,z),new(w+.4f,.22f,4.15f),"C1B3A0");
-                Block(new(x-k*w/2,1.5f,z),new(.15f,3,3.95f),Painted[i+2]);
+                Block(new(x-k*w/2,1.5f,z),new(.15f,3,3.95f),MasonryFinish.PlasterPrefix+Painted[i+2]);
                 Block(new(x-k*(w/2+.1f),1.16f,z-.72f),new(.1f,2.32f,1.16f),SteelSP);
                 for(float y=1.7f;y<h-.6f;y+=3)
                     Block(new(x-k*(w/2+.1f),y,z+1),new(.12f,1.1f,1.24f),"294352");
@@ -19,7 +52,7 @@ public sealed partial class Morro {
             for(int i=0;i<4;i++){
                 float x=k*(26+13*i),z=s*(87+i%2*.6f);
                 float h=3.1f+(i%2)*.8f;
-                Block(new(x,8+h/2,z),new(6,h,2.8f),Painted[3+i],true);
+                BaseWorkshop(x,z,h,k,s,i);
                 for(int n=-9;n<=9;n++)
                     RoadPart(new(x+n*.35f,8+h+(n%2)*.03f,z),new(.36f,.09f,3.5f),Quaternion.Euler(7*s,0,0),"8E8D80",false);
                 Block(new(x,9.2f,z-s*1.42f),new(3,2.4f,.08f),SteelSP);

@@ -11,16 +11,19 @@ public partial class Match {
     int MobileFps=>PlayerPrefs.GetInt("fps60",0)==1?60:30;
     float touchSize=1;
     float PadCenter=>leftHanded?W-147:147;
-    bool TouchTarget(){
-        if(!Application.isMobilePlatform||!aimBrake||WebActive||LanActive)return false;
+    float TouchSensitivity(){
+        if(!Application.isMobilePlatform||!aimBrake||WebActive||LanActive)return 1;
+        float strength=0;
         var center=cam.transform.forward;
         foreach(var p in actors){
             if(!p.Alive||p.team==hero.team)continue;
-            var ray=p.Eye-hero.Eye;
+            var point=p.Eye-Vector3.up*.22f;
+            var ray=point-cam.transform.position;
             if(ray.sqrMagnitude<1600&&Vector3.Dot(center,ray.normalized)>.996f&&
-                !Smoky(hero.Eye,p.Eye)&&!Physics.Linecast(hero.Eye,p.Eye,Morro.Mask))return true;
+                !Smoky(hero.Eye,point)&&!Physics.Linecast(hero.Eye,point,Morro.Mask)&&!Physics.Linecast(cam.transform.position,point,Morro.Mask))
+                strength=Mathf.Max(strength,Mathf.InverseLerp(.996f,.9997f,Vector3.Dot(center,ray.normalized)));
         }
-        return false;
+        return 1-.32f*Mathf.SmoothStep(0,1,strength);
     }
     static readonly string[] Levels={"BAIXO","MÉDIO","ALTO","ULTRA"};
     static readonly int[] Ranges={0,32,54,80};

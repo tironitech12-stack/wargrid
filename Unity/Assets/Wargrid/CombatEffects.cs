@@ -163,7 +163,7 @@ public partial class Match {
             sightModes.Clear();sightParts.Clear();
         }
     }
-    void LateUpdate(){UpdateSightVisibility();map?.panes.Flush();WeatherFrame();Film();DrawContacts();}
+    void LateUpdate(){UpdateSightVisibility();map?.panes.Flush();WeatherFrame();Film();DrawContacts();UpdateCareer();}
     readonly Queue<Transform> chips=new();
     Transform Chip(ShotHit hit){
         var chip=chips.Count>=12?chips.Dequeue():map.Part(round,Vector3.zero,new Vector3(.078f,.105f,.025f),"B7AC94",PrimitiveType.Sphere);
