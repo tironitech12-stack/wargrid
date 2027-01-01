@@ -8,6 +8,7 @@ internal sealed partial class AltoDaBolaCover {
     readonly List<Vector3> cableVertices=new();
     readonly List<int> cableTriangles=new();
     readonly List<Vector3> poles=new();
+    internal readonly List<(Vector3 head,Vector3 foot)> lamps=new();
     GameObject polePrefab,litterPrefab;
     Mesh wreckHull,wreckRoof,bagShape;
 
@@ -166,6 +167,11 @@ internal sealed partial class AltoDaBolaCover {
         Box(t,new(0,h*.79f,0),new(.32f,.16f,.31f),Finish.Steel);
         Physics.SyncTransforms();
         poles.Add(p+Vector3.up*h);
+        float side=Mathf.Abs(x)>30&&Mathf.Abs(x)<39?Mathf.Sign(x):-Mathf.Sign(x);
+        var head=new Vector3(side*1.42f,h-.78f,0);
+        Box(t,new(side*.71f,h-.68f,0),new(1.52f,.085f,.09f),Finish.Steel);
+        Box(t,head,new(.78f,.16f,.4f),Finish.Charcoal);
+        lamps.Add((p+head-Vector3.up*.10f,p+Vector3.right*side*1.42f));
     }
 
     Transform StreetSpot(string label,Vector3 position,float yaw){

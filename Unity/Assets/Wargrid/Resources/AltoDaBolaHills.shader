@@ -8,6 +8,7 @@ Shader "Wargrid/AltoDaBolaHills" {
 Tags { "RenderType"="Opaque" }
         Pass {
             CGPROGRAM
+            float _WargridNight;
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
@@ -55,6 +56,8 @@ float light = 0.64 + 0.42 * saturate(dot(n, normalize(float3(0.69,0.375,-0.62)))
                 float haze = 0.17 + 0.83 * max(smoothstep(90.0, 283.0, range), smoothstep(228.0, 283.0, length(p.xz)));
                 float3 dir = normalize(i.world - _WorldSpaceCameraPos);
                 float3 horizon = lerp(_Horizon.rgb, _Horizon.rgb * 0.83, smoothstep(0.0, 0.64, -dir.y));
+                color=lerp(color,color*float3(.09,.15,.27),_WargridNight);
+                horizon=lerp(horizon,unity_FogColor.rgb,_WargridNight);
                 return fixed4(lerp(color, horizon, haze), 1.0);
             }
             ENDCG

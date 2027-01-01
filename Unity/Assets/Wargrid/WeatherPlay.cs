@@ -3,7 +3,11 @@ namespace Wargrid {
 public partial class Match {
     readonly Transform[] breakables=new Transform[16];
     readonly Bounds[] fragileBounds=new Bounds[16];
-    readonly Light[] streetLights=new Light[8];
+    readonly System.Collections.Generic.List<Light> streetLights=new();
+    Material lampLens,lampGlow,lampPool;
+    void Sky(bool night){
+        if(TryGetComponent<AltoDaBolaBackdrop>(out var backdrop))backdrop.SetSky(night,RenderSettings.fogColor);
+    }
     ushort brokenBits;
     ParticleSystem shower;
     int weather,trainingWeather;
@@ -15,9 +19,10 @@ public partial class Match {
         RenderSettings.ambientGroundColor=normalGround;
         RenderSettings.ambientEquatorColor=normalHorizon;
         if(map!=null)map.ground.Wet(false);
+        streetLights.Clear();
         if(RenderSettings.sun){RenderSettings.sun.intensity=1.1f;RenderSettings.sun.color=new Color(1,.785f,.57f);}
         RenderSettings.fogColor=new Color(.92f,.76f,.64f);
-        RenderSettings.fogStartDistance=39;RenderSettings.fogEndDistance=173;
+        RenderSettings.fogStartDistance=39;RenderSettings.fogEndDistance=173;Sky(false);
     }
     void SetScene(){
         brokenBits=0;shower=null;lightCheck=0;nextRain=0;
@@ -67,25 +72,59 @@ public partial class Match {
             render.renderMode=ParticleSystemRenderMode.Stretch;render.velocityScale=.029f;render.lengthScale=1.8f;
             var main=shower.main;main.gravityModifier=0;main.maxParticles=480;
         }
-        if(weather!=2)return;
+        if(weather!=2){
+            if(weather==0)RenderSettings.fogColor=new Color(.71f,.82f,.92f);
+            Sky(false);
+            return;
+        }
         var sun=RenderSettings.sun;
         sun.intensity=.26f;sun.color=new Color(.54f,.66f,1f);sun.colorTemperature=8800;
         RenderSettings.ambientSkyColor=new(.19f,.24f,.41f);
         RenderSettings.ambientEquatorColor=new(.12f,.17f,.26f);
         RenderSettings.ambientGroundColor=new(.12f,.105f,.16f);
         RenderSettings.fogColor=new(.039f,.068f,.145f);
-        cam.clearFlags=CameraClearFlags.SolidColor;cam.backgroundColor=RenderSettings.fogColor;
-        RenderSettings.fogStartDistance=24;RenderSettings.fogEndDistance=108;
-        for(int i=0;i<8;i++){
-            int sx=(i&1)==0?-1:1,sz=(i&2)==0?-1:1;
-            var pos=new Vector3(sx*(i<4?18.55f:12),i<4?4.6f:2.7f,sz*(i<4?11:49));
-            if(inSP&&Physics.Raycast(pos+Vector3.up*12,Vector3.down,out var floor,32,Morro.Mask))pos.y=floor.point.y+4;
-            var lamp=map.Part(round,pos,new(.35f,.18f,.36f),"FFDC93");
-            if(inSP)map.Part(round,pos-Vector3.up*2,new(.065f,4,.065f),"41494C");
-            else if(i<4)map.Part(round,pos+Vector3.right*sx*.24f,new(.55f,.065f,.07f),"41494C");
-            var light=streetLights[i]=lamp.gameObject.AddComponent<Light>();
-            light.type=LightType.Point;light.color=i<4?new Color(.7f,.85f,1):new Color(1,.65f,.32f);
-            light.range=i<4?17:8;light.intensity=i<4?3.5f:2.8f;light.shadows=LightShadows.None;
+        sun.transform.rotation=Quaternion.LookRotation(-new Vector3(.16f,.44f,1).normalized);
+        RenderSettings.fogColor=new Color(.155f,.221f,.345f);
+        RenderSettings.fogStartDistance=30;RenderSettings.fogEndDistance=136;
+        Sky(true);
+        var shader=Resources.Load<Shader>("DistrictLamp");
+        Material Lamp(float mode)=>new Material(shader){name="Iluminação urbana "+mode};
+        if(!lampLens){
+            lampLens=Lamp(0);lampGlow=Lamp(1);lampPool=Lamp(2);
+            lampGlow.SetFloat("_Mode",1);lampPool.SetFloat("_Mode",2);
+        }
+        void AddLamp(Vector3 head,Vector3 foot,bool field){
+            var lens=map.Part(round,head,new(.68f,.07f,.34f),"FFF3C4");
+            lens.GetComponent<Renderer>().sharedMaterial=lampLens;
+            var glow=map.Part(round,head,new(2.6f,2.6f,1),"FFF3C4",PrimitiveType.Quad);
+            glow.GetComponent<Renderer>().sharedMaterial=lampGlow;
+            var pool=map.Part(round,foot+Vector3.up*.045f,new(10,10,1),"FFF3C4",PrimitiveType.Quad);
+            pool.localRotation=Quaternion.Euler(90,0,0);
+            pool.GetComponent<Renderer>().sharedMaterial=lampPool;
+            var light=lens.gameObject.AddComponent<Light>();
+            light.type=LightType.Spot;light.spotAngle=111;light.innerSpotAngle=52;
+            lens.rotation=Quaternion.LookRotation(Vector3.down,Vector3.forward);
+            lens.localScale=new(.68f,.34f,.07f);
+            light.color=field?new Color(.81f,.91f,1):new Color(1,.69f,.34f);
+            light.range=field?22:15;light.intensity=field?10:8;
+            light.shadows=LightShadows.None;light.enabled=false;
+            streetLights.Add(light);
+        }
+        var furniture=map.streetFurniture;
+        if(furniture)foreach(var lamp in furniture.lamps)AddLamp(lamp.head,lamp.foot,false);
+        foreach(int k in new[]{-1,1})foreach(int s in new[]{-1,1}){
+            var foot=new Vector3(k*21,0,s*29);
+            AddLamp(foot+new Vector3(0,11.45f,-s*.4f),foot,true);
+            streetLights[streetLights.Count-1].transform.rotation=Quaternion.LookRotation(-foot.normalized+Vector3.down);
+        }
+        RefreshLamps(cam.transform.position);
+    }
+    void RefreshLamps(Vector3 eye){
+        int limit=scenery==0?6:scenery==1?10:16;
+        streetLights.Sort((a,b)=>(a.transform.position-eye).sqrMagnitude.CompareTo((b.transform.position-eye).sqrMagnitude));
+        for(int i=0;i<streetLights.Count;i++){
+            var light=streetLights[i];
+            light.enabled=i<limit&&(light.transform.position-eye).sqrMagnitude<52*52;
         }
     }
     void WeatherFrame(){
@@ -93,7 +132,7 @@ public partial class Match {
         var eye=cam.transform.position;
         if(weather==2&&Time.unscaledTime>=lightCheck){
             lightCheck=Time.unscaledTime+.32f;
-            foreach(var light in streetLights)if(light)light.enabled=(eye-light.transform.position).sqrMagnitude<(scenery==0?625:2704);
+            RefreshLamps(eye);
         }
         if(!shower||Time.unscaledTime<nextRain)return;
         nextRain=Time.unscaledTime+.045f;

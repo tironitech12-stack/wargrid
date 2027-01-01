@@ -27,6 +27,7 @@ public sealed partial class Morro {
         }
     }
     readonly Transform root;
+    internal AltoDaBolaCover streetFurniture=>root.GetComponentInChildren<AltoDaBolaCover>();
     readonly RoomDetails details;
     internal readonly RocinhaGround ground;
     internal readonly Bairro bairro;

@@ -109,6 +109,35 @@ public partial class Match {
         rules.countdown=0;
     }
     IEnumerator Start(){
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"-checkSky")>=0){
+            int prev=bots,oldWeather=trainingWeather;
+            var folder=Path.GetDirectoryName(Application.dataPath);
+            try{
+                foreach(bool sp in new[]{false,true}){
+                    chooseSP=sp;
+                    foreach(int phase in new[]{3,1}){
+                        trainingWeather=phase;Begin(0,1);
+                        string prefix=(sp?"SP":"Rio")+(phase==3?"Noite":"Dia");
+                        cam.fieldOfView=68;
+                        cam.transform.position=new Vector3(0,2,-15);
+                        cam.transform.LookAt(new Vector3(0,10,27));
+                        if(phase==3){
+                            RefreshLamps(cam.transform.position);
+                            if(streetLights.Count<10||!streetLights[0].enabled)throw new Exception("Postes ausentes");
+                        }else if(streetLights.Count!=0)throw new Exception("Luzes diurnas");
+                        CaptureCamera(Path.Combine(folder,prefix+".png"));
+                        cam.transform.position=new Vector3(38,1.9f,-12);
+                        cam.transform.LookAt(new Vector3(39,5,21));
+                        if(phase==3)RefreshLamps(cam.transform.position);
+                        CaptureCamera(Path.Combine(folder,prefix+"Rua.png"));
+                        Debug.Log("PASS "+prefix+" lights="+streetLights.Count);
+                    }
+                }
+                Application.Quit(0);
+            }catch(Exception e){Debug.LogException(e);Application.Quit(1);}
+            finally{trainingWeather=oldWeather;PlayerPrefs.SetInt("bots",prev);}
+            yield break;
+        }
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"-checkParaisopolis")>=0){
             Application.runInBackground=true;
             int previousBots=bots,previousLevel=level;

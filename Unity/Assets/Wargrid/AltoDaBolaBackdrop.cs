@@ -58,6 +58,15 @@ landmark.transform.SetParent(transform,false);
 
     static readonly int CloudSeconds=Shader.PropertyToID("_CloudSeconds");
     float skyStart;
+    internal void SetSky(bool night,Color horizon){
+        Shader.SetGlobalFloat("_WargridNight",night?1:0);
+        if(!skyMaterial)return;
+        skyMaterial.SetFloat("_Night",night?1:0);
+        skyMaterial.SetColor("_Zenith",new Color(.14f,.39f,.71f));
+        skyMaterial.SetColor("_Horizon",horizon);
+        if(RenderSettings.sun)skyMaterial.SetVector("_Solar",-RenderSettings.sun.transform.forward);
+        if(hillsMaterial)hillsMaterial.SetColor("_Horizon",horizon);
+    }
     void Update(){
         if(skyMaterial)skyMaterial.SetFloat(CloudSeconds,Time.unscaledTime-skyStart);
     }

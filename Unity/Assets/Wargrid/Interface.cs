@@ -398,6 +398,7 @@ public partial class Match {
         texture.SetPixels32(pixels);texture.Apply(false,true);return texture;
     }
     void OnDestroy(){
+        if(lampLens)Destroy(lampLens);if(lampGlow)Destroy(lampGlow);if(lampPool)Destroy(lampPool);
         if(streetBed)Destroy(streetBed);
         if(contactMesh)Destroy(contactMesh);if(contactMaterial)Destroy(contactMaterial);
         CloseCareer();ReleaseShow();
